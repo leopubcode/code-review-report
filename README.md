@@ -84,7 +84,7 @@ npx code-review-report --plugin ./schema.mjs -o review.html
 
 The details are made of generic blocks, so the page looks the same for every plugin: `text`, `code`, `list`, `keyValue`, `table` (`columns`, `rows`), `compare` (`before`, `after`) and `collapsible` (`title`, `blocks`).
 
-From code, pass `plugins` to `buildReport`. Two helpers are exported: `lineMatcher({ id, label, pattern, include?, sides? })` reports files with added or removed lines matching a regular expression, `sqlSchemaChanges` reports schema statements in `.sql` files, and `reactComponents` lists the React components of changed `.tsx` and `.jsx` files as added, removed or modified.
+From code, pass `plugins` to `buildReport`. Two helpers are exported: `lineMatcher({ id, label, pattern, include?, sides? })` reports files with added or removed lines matching a regular expression, `sqlSchemaChanges` reports schema statements in `.sql` files, and `reactComponents` lists the React components of changed `.tsx` and `.jsx` files as added, removed or modified. `reactForms({ formComponents })` does the same for the components that are forms: those rendering a `<form>` element or one of the `formComponents` (file paths or module specifiers), and the ones defined in those files.
 
 ## How it works
 

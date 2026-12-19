@@ -1,7 +1,7 @@
 import { JSDOM } from "jsdom";
 import { TextDecoder } from "node:util";
 import { describe, expect, it } from "vitest";
-import { addSummaryPanel, buildReport, globToRegExp, lineMatcher, reactComponents, sqlSchemaChanges, toDot, type Plugin } from "../src/index.js";
+import { addSummaryPanel, buildReport, globToRegExp, lineMatcher, reactComponents, reactForms, sqlSchemaChanges, toDot, type Plugin } from "../src/index.js";
 import { TSCONFIG, fixtureRepo } from "./helpers.js";
 
 const BASE = {
@@ -113,5 +113,41 @@ describe("plugins", () => {
     expect(summary).toBe("1 added, 1 modified, 1 removed");
     expect(details[0]).toEqual({ type: "table", columns: ["Component", "Status"], rows: [["Button", "modified"], ["Fresh", "added"], ["Old", "removed"]] });
     expect(details[1]).toMatchObject({ type: "collapsible", title: "Button", blocks: [{ type: "compare" }] });
+  });
+
+  describe("reactForms", () => {
+    const BASE_FORMS = {
+      "src/ui/Form.tsx": "export function Form(p: any) { return <form>{p.children}</form>; }\n",
+      "src/Login.tsx": "export function Login() { return <form><input /></form>; }\n",
+      "src/Profile.tsx": "import { Form } from './ui/Form';\nexport function Profile() { return <Form>a</Form>; }\n",
+      "src/Page.tsx": "export function Page() { return <div>page</div>; }\n",
+    };
+
+    it("finds components rendering a form element, or a configured form component by path", () => {
+      const dir = fixtureRepo(BASE_FORMS, {
+        "src/Login.tsx": "export function Login() { return <form><input name='a' /></form>; }\nexport const Signup = () => <form />;\n",
+        "src/Profile.tsx": "import { Form } from './ui/Form';\nexport function Profile() { return <Form>b</Form>; }\n",
+        "src/Page.tsx": "export function Page() { return <div>changed</div>; }\n",
+        "src/ui/Form.tsx": "export function Form(p: any) { return <form noValidate>{p.children}</form>; }\n",
+      });
+      const run = (options?: Parameters<typeof reactForms>[0]) => buildReport({ cwd: dir, plugins: [reactForms(options)] }).sections[0];
+
+      const plain = run();
+      expect(plain.files.map((f) => f.file)).toEqual(["src/Login.tsx", "src/ui/Form.tsx"]);
+      expect(plain.files[0].finding.details[0]).toEqual({
+        type: "table",
+        columns: ["Component", "Status", "Detected by"],
+        rows: [["Login", "modified", "<form> element"], ["Signup", "added", "<form> element"]],
+      });
+
+      const configured = run({ formComponents: ["src/ui/Form.tsx"] });
+      expect(configured.files.map((f) => f.file)).toEqual(["src/Login.tsx", "src/Profile.tsx", "src/ui/Form.tsx"]);
+      expect(configured.files[1].finding.details[0]).toMatchObject({ rows: [["Profile", "modified", "renders <Form> from ./ui/Form"]] });
+    });
+
+    it("shows nothing when no form is involved", () => {
+      const dir = fixtureRepo(BASE_FORMS, { "src/Page.tsx": "export function Page() { return <div>changed</div>; }\n" });
+      expect(buildReport({ cwd: dir, plugins: [reactForms()] }).sections[0].files).toEqual([]);
+    });
   });
 });
