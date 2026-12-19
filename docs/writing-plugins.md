@@ -18,6 +18,92 @@ These are exported from `code-review-report/plugins`; to use them from the comma
 | `reactComponents` | React components of changed `.tsx` and `.jsx` files, added, removed or modified |
 | `reactForms({ formComponents? })` | The same for components that are forms: those rendering a `<form>` element or one of the `formComponents` (file paths or module specifiers), and the ones defined in those files |
 
+### Examples
+
+Each plugin is imported from `code-review-report/plugins`. Where a snippet has two `export default` lines, they're alternatives: use one. A module's default export is what `--plugin` loads. Declare one plugin by exporting it, or several by exporting an array; every plugin in the array needs a distinct `id`, so give extra instances of the same plugin their own `id` and `label`.
+
+**`analyticsEvents`**: the events tracked with Mixpanel, Segment and the like.
+
+```js
+import { analyticsEvents } from "code-review-report/plugins";
+
+// *.track() and *.identify()
+export default analyticsEvents();
+
+// Custom calls; `arg` is the argument that names the event (0 is the first)
+export default analyticsEvents({
+  calls: ["*.track", "*.identify", { pattern: "*.page", arg: 1 }, "trackEvent"],
+  include: ["src/**"],
+  label: "Analytics",
+});
+```
+
+**`envVariables`**: the environment variables a file starts or stops referencing.
+
+```js
+import { envVariables } from "code-review-report/plugins";
+
+// process.env, import.meta.env, Bun.env and Deno.env.get()
+export default envVariables();
+
+// Also your own accessors
+export default envVariables({
+  objects: ["process.env", "import.meta.env", "*.env"],
+  functions: ["Deno.env.get", "getEnv", "config.requireEnv"],
+  include: ["src/**", "scripts/**"],
+});
+```
+
+**`logCalls`**: the log calls added or removed.
+
+```js
+import { logCalls } from "code-review-report/plugins";
+
+// console.log()
+export default logCalls();
+
+// Any logger, whatever the object is called
+export default logCalls({ loggers: ["console.*", "*.log", "logger.warn", "debug"], include: ["src/**"], label: "Logging" });
+```
+
+**`lineMatcher`**: any pattern in added or removed lines, for checks that don't need their own plugin.
+
+```js
+import { lineMatcher } from "code-review-report/plugins";
+
+export default [
+  lineMatcher({ id: "debugger", label: "debugger statements", pattern: /\bdebugger\b/ }),
+  // Only added lines, and only in some files
+  lineMatcher({ id: "sleep", label: "New sleeps", pattern: /\bsetTimeout\(/, sides: ["added"], include: ["src/**"] }),
+];
+```
+
+**`packageChanges`**: the dependencies and scripts changed in `package.json` files.
+
+```js
+import { packageChanges } from "code-review-report/plugins";
+
+// Every package.json in the project
+export default packageChanges();
+
+// Only the root and the workspace packages
+export default packageChanges({ include: ["package.json", "packages/*/package.json"], label: "Dependencies" });
+```
+
+**`todos`**: TODO comments added or removed.
+
+```js
+import { todos } from "code-review-report/plugins";
+
+// TODO
+export default todos();
+
+// Custom labels replace the default, so keep "TODO" in the list if you want it
+export default todos({ labels: ["TODO", "FIXME", "HACK", "@todo"], include: ["src/**"] });
+```
+
+**Several at once**:
+
 ```js
 // review-plugins.mjs
 import { analyticsEvents, envVariables, lineMatcher, logCalls, packageChanges, reactForms, sqlSchemaChanges, todos } from "code-review-report/plugins";
