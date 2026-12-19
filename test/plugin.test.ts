@@ -2,7 +2,7 @@ import { JSDOM } from "jsdom";
 import { TextDecoder } from "node:util";
 import { describe, expect, it } from "vitest";
 import { addSummaryPanel, buildReport, globToRegExp, toDot, type Plugin } from "../src/index.js";
-import { analyticsEvents, cleanArchitecture, envVariables, lineMatcher, logCalls, packageChanges, reactComponents, reactForms, sqlSchemaChanges, todos, trpcServer } from "../src/plugins/index.js";
+import { analyticsEvents, cleanArchitecture, envVariables, lineMatcher, logCalls, packageChanges, reactComponents, reactForms, sqlSchemaChanges, todos, trpcClient, trpcServer } from "../src/plugins/index.js";
 import { TSCONFIG, fixtureRepo } from "./helpers.js";
 
 const BASE = {
@@ -522,6 +522,64 @@ describe("plugins", () => {
       const [section] = buildReport({ cwd: dir(), plugins: [trpcServer({ routers: ["makeRouter"], include: ["src/custom.ts", "src/user.ts"] })] }).sections;
       expect(section.files.map((f) => f.file)).toEqual(["src/custom.ts"]);
       expect(rows(section, "src/custom.ts")).toEqual([["c", "b", "query", "added", ""]]);
+    });
+  });
+
+  describe("trpcClient", () => {
+    const dir = () =>
+      fixtureRepo(
+        {
+          "src/server/routers/user.ts": "export const userRouter = router({\n  get: publicProcedure.query(() => 1),\n  create: publicProcedure.mutation(() => 1),\n});\n",
+          "src/server/routers/post.ts": "export const postRouter = router({ list: publicProcedure.query(() => []), add: publicProcedure.mutation(() => 1) });\n",
+          "src/server/root.ts": "export const appRouter = router({ user: userRouter, posts: postRouter, health: publicProcedure.query(() => 'ok') });\n",
+          "src/ui/UserCard.tsx":
+            "export function UserCard() {\n  const user = trpc.user.get.useQuery({ id: 1 });\n  const legacy = trpc.user.legacy.useQuery();\n  return null;\n}\n",
+          "src/ui/Same.tsx": "export const Same = () => trpc.user.get.useQuery();\n",
+        },
+        {
+          "src/ui/UserCard.tsx": [
+            "export function UserCard() {",
+            "  const utils = trpc.useUtils();",
+            "  const user = trpc.user.get.useQuery({ id: 1 });",
+            "  const create = trpc.user.create.useMutation();",
+            "  const refresh = () => utils.posts.list.invalidate();",
+            "  const missing = trpc.nope.missing.useQuery();",
+            "  const health = ctx.api.health.query();",
+            "  const account = useQuery(trpc.user.get.queryOptions());",
+            "  const save = useMutation(trpc.user.create.mutationOptions({ onSuccess }));",
+            "  const warm = queryClient.prefetchQuery(other.posts.list.queryOptions());",
+            "  apollo.query({ q: 1 });",
+            "  queryClient.invalidateQueries();",
+            "  return null;",
+            "}",
+            "",
+          ].join("\n"),
+          "src/ui/Same.tsx": "export const Same = () => trpc.user.get.useQuery({ x: 1 });\n",
+        },
+      );
+    const rows = (section: { files: { file: string; finding: { details: unknown[] } }[] }, file: string) =>
+      (section.files.find((f) => f.file === file)!.finding.details[0] as { rows: string[][] }).rows;
+
+    it("lists the operations a client file consumes, with the files that define them", () => {
+      const [section] = buildReport({ cwd: dir(), plugins: [trpcClient()] }).sections;
+      expect(section.label).toBe("tRPC client usage");
+      expect(section.files.map((f) => [f.file, f.finding.summary, f.finding.badge?.text])).toEqual([["src/ui/UserCard.tsx", "7 added, 1 removed", "1 not found"]]);
+      expect(rows(section, "src/ui/UserCard.tsx")).toEqual([
+        ["added", "user.create", "useMutation", "mutation", "src/server/routers/user.ts (userRouter.create)", "4"],
+        ["added", "posts.list", "invalidate", "query", "src/server/routers/post.ts (postRouter.list)", "5"],
+        ["added", "nope.missing", "useQuery", "query", "(not found)", "6"],
+        ["added", "health", "query", "query", "src/server/root.ts (appRouter.health)", "7"],
+        ["added", "user.get", "queryOptions", "query", "src/server/routers/user.ts (userRouter.get)", "8"],
+        ["added", "user.create", "mutationOptions", "mutation", "src/server/routers/user.ts (userRouter.create)", "9"],
+        ["added", "posts.list", "queryOptions", "query", "src/server/routers/post.ts (postRouter.list)", "10"],
+        ["removed", "user.legacy", "useQuery", "query", "(not found)", "3"],
+      ]);
+    });
+
+    it("can list the operations a file keeps consuming", () => {
+      const [section] = buildReport({ cwd: dir(), plugins: [trpcClient({ includeUnchanged: true })] }).sections;
+      expect(section.files.map((f) => f.file)).toEqual(["src/ui/Same.tsx", "src/ui/UserCard.tsx"]);
+      expect(rows(section, "src/ui/Same.tsx")).toEqual([["unchanged", "user.get", "useQuery", "query", "src/server/routers/user.ts (userRouter.get)", "1"]]);
     });
   });
 });

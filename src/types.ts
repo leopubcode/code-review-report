@@ -108,6 +108,15 @@ export interface Finding {
   details: Block[];
 }
 
+// What a plugin can read besides the changed file it's analyzing: the files
+// of the project as they are in the working tree.
+export interface PluginContext {
+  // The tracked and untracked (not ignored) files, relative to the project.
+  files(): string[];
+  // A file's text, or undefined if it doesn't exist or isn't text.
+  read(file: string): string | undefined;
+}
+
 export interface Plugin {
   id: string;
   // The label of the report section, e.g. "DB schema changes".
@@ -117,7 +126,7 @@ export interface Plugin {
   // Default: every changed file in the repository.
   include?: string[];
   // Returns undefined when the file has nothing to report.
-  analyze(file: FileChange): Finding | undefined;
+  analyze(file: FileChange, context: PluginContext): Finding | undefined;
 }
 
 export interface SectionFile {

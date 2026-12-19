@@ -11,6 +11,7 @@ These are exported from `code-review-report/plugins`; to use them from the comma
 | `lineMatcher({ id, label, pattern, include?, sides? })` | Files with added or removed lines (`sides`: `"added"`, `"removed"`; default both) matching a regular expression, e.g. `console.log`, a tracing call or a metric |
 | `sqlSchemaChanges` | Schema statements (create, drop, alter, truncate) in changed `.sql` files; drops are badged as destructive |
 | `cleanArchitecture({ layers?, include?, label?, id? })` | Clean architecture modules that changed script files add, modify or remove: repositories, models (and entities), services and factories by default, each declaration (class, interface, type, function, const) with its layer, kind and status, and why it was detected. A declaration belongs to a layer by its name's suffix (`UserRepository`, `OrderFactory`; `Model`/`Entity` for models), or else by its file's path (`**/repositories/**`, `**/*.service.*`, `**/factories/**` and so on). `layers` adds your own (`{ usecase: { suffixes: ["UseCase"], paths: ["**/use-cases/**"] } }`), replaces a default of the same name, or removes one with `false`. A declaration counts as modified when its code changes, not its comments or formatting |
+| `trpcClient({ clients?, routers?, server?, includeUnchanged?, include?, label?, id? })` | The tRPC operations that changed client files start or stop consuming, with the file and router that define each. Finds the React hooks (`trpc.user.get.useQuery()`, `useMutation`, `useSuspenseQuery`, `useInfiniteQuery`, `useSubscription`), the TanStack React Query integration (`useQuery(trpc.user.get.queryOptions())`, `mutationOptions`, `infiniteQueryOptions`, `subscriptionOptions`, `queryKey`, `queryFilter`), the utils (`utils.user.get.invalidate()`, `fetch`, `prefetch`, `setData` and so on, including `trpc.useUtils()`) and the vanilla client (`client.user.get.query()`, `mutate`, `subscribe`). The origin is found by following the routers mounted in one another (`user: userRouter`) from the root routers, so the operation is listed by its full path; one the server doesn't define is shown as "not found" and the file gets a badge. `clients` (default `trpc`, `api`, `client`, `trpcClient`, `utils`, and those on any object like `ctx.trpc`) says which objects count for everything but the hooks, which, like the `queryOptions()` family, count on any object. `server` limits which files are searched for routers, `routers` is as for `trpcServer`, and `includeUnchanged` also lists the operations a changed file keeps consuming |
 | `trpcServer({ routers?, include?, label?, id? })` | Changes to the operations of tRPC routers in changed script files: queries, mutations and subscriptions that are added, removed, modified or renamed, with their router, path (`posts.list` for a router nested in another) and type. A modified operation lists what changed (its procedure and middleware, `input`, `output` or handler) and has a before/after view. An operation that disappeared while one with identical code appeared in the same file is a rename. A file with a removed or renamed operation gets a "breaking" badge, since clients call operations by name. Routers are the calls `router({...})`, `*.router({...})` and `createTRPCRouter({...})`; `routers` replaces those patterns. Routers and procedures mounted by name (`admin: adminRouter`) are listed as `reference` |
 | `envVariables({ objects?, functions?, include?, label?, id? })` | Environment variables that changed script files start or stop referencing, by name, with the expression and line. Finds `process.env.NAME`, `process.env["NAME"]`, `const { NAME } = process.env`, `import.meta.env.NAME`, `Bun.env.NAME` and `Deno.env.get("NAME")`. `objects` (default `["process.env", "import.meta.env", "Bun.env"]`) and `functions` (default `["Deno.env.get"]`, e.g. add your own `getEnv`) are patterns where `*` stands for any name or dotted path. A name only known at runtime is shown as `(dynamic)` with its expression |
 | `packageChanges({ include?, label?, id? })` | Changes to `dependencies`, `devDependencies`, `peerDependencies`, `optionalDependencies` and `scripts` in changed `package.json` files (by default all of them in the project, so monorepo packages too), each as added, removed or updated with the versions or commands before and after. Other changes, like a version bump, aren't listed; a file that isn't valid JSON is flagged |
@@ -69,6 +70,19 @@ export default trpcServer();
 
 // Your own router factory, in the server code only
 export default trpcServer({ routers: ["router", "*.router", "createTRPCRouter", "makeRouter"], include: ["src/server/**"] });
+```
+
+**`trpcClient`**: the tRPC operations that front-end files consume, and where they're defined.
+
+```js
+import { trpcClient } from "code-review-report/plugins";
+
+// trpc.*, api.*, client.* and utils.* calls, and the React hooks on any object
+export default trpcClient();
+
+// Your own client name, searching the routers in the server code only, and
+// listing what a changed file consumes even if it didn't change
+export default trpcClient({ clients: ["trpc", "*.api", "tr"], server: ["src/server/**"], includeUnchanged: true, include: ["src/web/**"] });
 ```
 
 **`envVariables`**: the environment variables a file starts or stops referencing.
@@ -139,7 +153,7 @@ export default todos({ labels: ["TODO", "FIXME", "HACK", "@todo"], include: ["sr
 
 ```js
 // review-plugins.mjs
-import { analyticsEvents, cleanArchitecture, envVariables, lineMatcher, logCalls, packageChanges, reactForms, sqlSchemaChanges, todos, trpcServer } from "code-review-report/plugins";
+import { analyticsEvents, cleanArchitecture, envVariables, lineMatcher, logCalls, packageChanges, reactForms, sqlSchemaChanges, todos, trpcClient, trpcServer } from "code-review-report/plugins";
 
 export default [
   sqlSchemaChanges,
@@ -148,6 +162,7 @@ export default [
   cleanArchitecture(),
   packageChanges(),
   trpcServer(),
+  trpcClient(),
   envVariables(),
   logCalls({ loggers: ["console.*", "*.logger.*"] }),
   reactForms({ formComponents: ["src/ui/Form.tsx"] }),
@@ -176,13 +191,13 @@ interface Plugin {
   id: string;            // unique, e.g. "sql-schema"
   label: string;         // the button and panel title, e.g. "DB schema changes"
   include?: string[];    // globs relative to the project; default: every changed file
-  analyze(file: FileChange): Finding | undefined;
+  analyze(file: FileChange, context: PluginContext): Finding | undefined;
 }
 ```
 
 - `analyze` is called once for each changed file that matches `include`. Without `include`, that's every changed file in the repository, not only the source directories. Set `include` whenever the plugin only makes sense for some files, so it isn't called on the rest.
 - Return `undefined` when the file has nothing to report. Only files with a finding are listed.
-- `analyze` is synchronous and must not touch the file system or network. It gets everything it needs in `file`. If it throws, the section shows the error and the rest of the report is unaffected.
+- `analyze` is synchronous and must not touch the file system or network. It gets what it needs in `file`, and for the rest of the project in `context`: `context.files()` lists the project's tracked and untracked (not ignored) files, and `context.read(path)` returns a file's text in the working tree, or `undefined` if it doesn't exist or isn't text. Use it to look at files that didn't change, such as the server file that defines an operation a changed client file calls. If it throws, the section shows the error and the rest of the report is unaffected.
 
 ### Input: `FileChange`
 

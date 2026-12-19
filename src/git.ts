@@ -46,6 +46,12 @@ export function changedFiles(repo: Repo, revision: string, paths: string[]): Map
   return changes;
 }
 
+// The tracked and untracked (not ignored) files of the project, relative to it.
+export function projectFiles(repo: Repo): string[] {
+  const list = (...args: string[]) => run(repo.projectDir, "ls-files", ...args, "--", ".").split("\n").filter(Boolean);
+  return [...new Set([...list("--cached"), ...list("--others", "--exclude-standard")])].filter((file) => existsSync(path.join(repo.projectDir, file)));
+}
+
 // A changed file with its contents on both sides and its hunks, for plugins.
 // Binary files have no contents or hunks.
 export function fileChange(repo: Repo, revision: string, file: string, status: FileStatus): FileChange {

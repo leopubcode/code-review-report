@@ -24,7 +24,7 @@ interface Parts {
   handler: string;
 }
 
-interface Operation {
+export interface Operation {
   router: string;
   // The operation's name, with its sub-routers: "posts.list".
   path: string;
@@ -82,6 +82,43 @@ function routerName(node: ts.Node): string {
   return "(router)";
 }
 
+// The operations of the routers in a file, by router and path.
+export function routerOperations(text: string | undefined, file: string, routers: RegExp[]): Map<string, Operation> {
+  const operations = new Map<string, Operation>();
+  if (text === undefined) return operations;
+  const source = parseScript(text, file);
+  const printer = ts.createPrinter({ removeComments: true });
+  const handled = new Set<ts.Node>();
+  const isRouter = (node: ts.Node): node is ts.CallExpression =>
+    ts.isCallExpression(node) && routers.some((p) => p.test(expressionText(node.expression, source))) && !!node.arguments[0] && ts.isObjectLiteralExpression(node.arguments[0]);
+
+  const add = (router: string, path: string, type: string, node: ts.Node, parts?: Parts) => {
+    operations.set(`${router}\0${path}`, { router, path, type, parts, code: collapse(printer.printNode(ts.EmitHint.Unspecified, node, source)) });
+  };
+  const walk = (call: ts.CallExpression, router: string, prefix: string): void => {
+    handled.add(call);
+    for (const property of (call.arguments[0] as ts.ObjectLiteralExpression).properties) {
+      if (ts.isShorthandPropertyAssignment(property)) {
+        add(router, prefix + property.name.text, "reference", property.name);
+      } else if (ts.isPropertyAssignment(property)) {
+        const name = propertyName(property.name);
+        if (name === undefined) continue;
+        const path = prefix + name;
+        const procedure = procedureOf(property.initializer, source);
+        if (procedure) add(router, path, procedure.type, property.initializer, procedure.parts);
+        else if (isRouter(property.initializer)) walk(property.initializer, router, `${path}.`);
+        else if (ts.isIdentifier(property.initializer) || ts.isPropertyAccessExpression(property.initializer)) add(router, path, "reference", property.initializer);
+      }
+    }
+  };
+  const visit = (node: ts.Node): void => {
+    if (isRouter(node) && !handled.has(node)) walk(node, routerName(node), "");
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return operations;
+}
+
 // Lists the changes to the operations of tRPC routers in changed files:
 // queries, mutations and subscriptions that are added, removed, modified (its
 // procedure with middleware, input, output or handler changed) or renamed (an
@@ -90,41 +127,7 @@ function routerName(node: ts.Node): string {
 export function trpcServer(options: TrpcServerOptions = {}): Plugin {
   const routers = (options.routers ?? ["router", "*.router", "createTRPCRouter"]).map(calleeRegExp);
 
-  const operationsOf = (text: string | undefined, file: string): Map<string, Operation> => {
-    const operations = new Map<string, Operation>();
-    if (text === undefined) return operations;
-    const source = parseScript(text, file);
-    const printer = ts.createPrinter({ removeComments: true });
-    const handled = new Set<ts.Node>();
-    const isRouter = (node: ts.Node): node is ts.CallExpression =>
-      ts.isCallExpression(node) && routers.some((p) => p.test(expressionText(node.expression, source))) && !!node.arguments[0] && ts.isObjectLiteralExpression(node.arguments[0]);
-
-    const add = (router: string, path: string, type: string, node: ts.Node, parts?: Parts) => {
-      operations.set(`${router}\0${path}`, { router, path, type, parts, code: collapse(printer.printNode(ts.EmitHint.Unspecified, node, source)) });
-    };
-    const walk = (call: ts.CallExpression, router: string, prefix: string): void => {
-      handled.add(call);
-      for (const property of (call.arguments[0] as ts.ObjectLiteralExpression).properties) {
-        if (ts.isShorthandPropertyAssignment(property)) {
-          add(router, prefix + property.name.text, "reference", property.name);
-        } else if (ts.isPropertyAssignment(property)) {
-          const name = propertyName(property.name);
-          if (name === undefined) continue;
-          const path = prefix + name;
-          const procedure = procedureOf(property.initializer, source);
-          if (procedure) add(router, path, procedure.type, property.initializer, procedure.parts);
-          else if (isRouter(property.initializer)) walk(property.initializer, router, `${path}.`);
-          else if (ts.isIdentifier(property.initializer) || ts.isPropertyAccessExpression(property.initializer)) add(router, path, "reference", property.initializer);
-        }
-      }
-    };
-    const visit = (node: ts.Node): void => {
-      if (isRouter(node) && !handled.has(node)) walk(node, routerName(node), "");
-      ts.forEachChild(node, visit);
-    };
-    visit(source);
-    return operations;
-  };
+  const operationsOf = (text: string | undefined, file: string) => routerOperations(text, file, routers);
 
   return {
     id: options.id ?? "trpc-server",

@@ -1,5 +1,7 @@
-import { changedFiles, fileChange, type Repo } from "./git.js";
-import type { FileChange, Finding, Plugin, Section, SectionFile } from "./types.js";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { changedFiles, fileChange, projectFiles, type Repo } from "./git.js";
+import type { FileChange, Finding, Plugin, PluginContext, Section, SectionFile } from "./types.js";
 
 // Converts a glob (`*` within a directory, `**` across directories, `?`; a
 // trailing "/" means everything under the directory) to a regular expression.
@@ -30,6 +32,22 @@ export function runPlugins(repo: Repo, revision: string, plugins: Plugin[]): Sec
     if (!cache.has(file)) cache.set(file, fileChange(repo, revision, file, changes.get(file)!));
     return cache.get(file)!;
   };
+  let files: string[] | undefined;
+  const texts = new Map<string, string | undefined>();
+  const context: PluginContext = {
+    files: () => (files ??= projectFiles(repo)),
+    read(file) {
+      if (!texts.has(file)) {
+        try {
+          const text = readFileSync(path.join(repo.projectDir, file), "utf8");
+          texts.set(file, text.includes("\0") ? undefined : text);
+        } catch {
+          texts.set(file, undefined);
+        }
+      }
+      return texts.get(file);
+    },
+  };
   return plugins.map((plugin) => {
     const section: Section = { id: plugin.id, label: plugin.label, files: [] };
     const patterns = plugin.include?.map(globToRegExp);
@@ -37,7 +55,7 @@ export function runPlugins(repo: Repo, revision: string, plugins: Plugin[]): Sec
     try {
       for (const file of files) {
         const change = load(file);
-        const finding: Finding | undefined = plugin.analyze(change);
+        const finding: Finding | undefined = plugin.analyze(change, context);
         if (finding) section.files.push({ file, status: change.status, finding } satisfies SectionFile);
       }
     } catch (error) {
