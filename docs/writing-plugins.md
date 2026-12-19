@@ -4,7 +4,7 @@ A plugin adds a section to the HTML report: a button at the top left with a coun
 
 ## Built-in plugins
 
-These are exported from `code-review-report`; to use them from the command line, re-export them from a plugin module (see below).
+These are exported from `code-review-report/plugins`; to use them from the command line, re-export them from a plugin module (see below).
 
 | Export | Reports |
 | --- | --- |
@@ -20,7 +20,7 @@ These are exported from `code-review-report`; to use them from the command line,
 
 ```js
 // review-plugins.mjs
-import { analyticsEvents, envVariables, lineMatcher, logCalls, packageChanges, reactForms, sqlSchemaChanges, todos } from "code-review-report";
+import { analyticsEvents, envVariables, lineMatcher, logCalls, packageChanges, reactForms, sqlSchemaChanges, todos } from "code-review-report/plugins";
 
 export default [
   sqlSchemaChanges,
@@ -39,7 +39,8 @@ export default [
 Pass them to `buildReport` or `generateReport`; each plugin's result is in `report.sections`:
 
 ```ts
-import { buildReport, generateReport, sqlSchemaChanges } from "code-review-report";
+import { buildReport, generateReport } from "code-review-report";
+import { sqlSchemaChanges } from "code-review-report/plugins";
 
 const html = generateReport({ plugins: [sqlSchemaChanges] });
 const { sections } = buildReport({ plugins: [sqlSchemaChanges] });
@@ -125,7 +126,7 @@ npx code-review-report --plugin ./review-plugins.mjs -o review.html
 
 The module's default export is a plugin or an array of plugins. A plugin that takes options is a function returning a plugin, which the module calls in its default export: `export default reactForms({ formComponents: [...] })`.
 
-Plugins that ship with this package are imported from `code-review-report`, so a plugin module can re-export or combine them. To look for a simple pattern in changed lines, such as `console.log` or a tracing call, there's no need for a new plugin: `lineMatcher({ id, label, pattern, include? })` makes one.
+Plugins that ship with this package are imported from `code-review-report/plugins`, so a plugin module can re-export or combine them. To look for a simple pattern in changed lines, such as `console.log` or a tracing call, there's no need for a new plugin: `lineMatcher({ id, label, pattern, include? })` makes one.
 
 ## Examples in this repository
 

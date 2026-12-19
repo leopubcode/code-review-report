@@ -1,7 +1,8 @@
 import { JSDOM } from "jsdom";
 import { TextDecoder } from "node:util";
 import { describe, expect, it } from "vitest";
-import { addSummaryPanel, analyticsEvents, buildReport, envVariables, globToRegExp, lineMatcher, logCalls, packageChanges, reactComponents, reactForms, sqlSchemaChanges, todos, toDot, type Plugin } from "../src/index.js";
+import { addSummaryPanel, buildReport, globToRegExp, toDot, type Plugin } from "../src/index.js";
+import { analyticsEvents, envVariables, lineMatcher, logCalls, packageChanges, reactComponents, reactForms, sqlSchemaChanges, todos } from "../src/plugins/index.js";
 import { TSCONFIG, fixtureRepo } from "./helpers.js";
 
 const BASE = {

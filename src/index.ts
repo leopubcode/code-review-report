@@ -14,15 +14,7 @@ import type { Edge, FileStatus, ModuleStatus, Plugin, Section, Summary } from ".
 export { formatSummary } from "./change-summary.js";
 export { toDot } from "./dot.js";
 export { addSummaryPanel } from "./panel.js";
-export { globToRegExp, lineMatcher, runPlugins } from "./plugin.js";
-export { analyticsEvents, type AnalyticsCall, type AnalyticsEventsOptions } from "./plugins/analytics-events.js";
-export { envVariables, type EnvVariablesOptions } from "./plugins/env-variables.js";
-export { logCalls, type LogCallsOptions } from "./plugins/log-calls.js";
-export { packageChanges, type PackageChangesOptions } from "./plugins/package-changes.js";
-export { reactComponents } from "./plugins/react-components.js";
-export { reactForms, type ReactFormsOptions } from "./plugins/react-forms.js";
-export { sqlSchemaChanges } from "./plugins/sql-schema.js";
-export { todos, type TodosOptions } from "./plugins/todos.js";
+export { globToRegExp, runPlugins } from "./plugin.js";
 export { renderHtml, renderSvg } from "./render.js";
 export type * from "./types.js";
 
