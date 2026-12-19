@@ -8,6 +8,9 @@ import type { EdgeKind, ModuleStatus } from "./types.js";
 // which Graphviz would escape.
 export const SUMMARIES_MARKER = "depgraphsummaries:";
 
+// The marker before the base64 JSON sections of plugins, after the summaries.
+export const SECTIONS_MARKER = "depgraphsections:";
+
 // Graphviz's scanner rejects quoted strings longer than 16384 characters, so
 // the embedded summaries are written as several strings joined with "+".
 const CHUNK_SIZE = 8192;
@@ -41,7 +44,7 @@ function attrs(obj: Attributes): string {
 // modules, their dependents and changed imports highlighted, everything else
 // dimmed, and imports of types only (which disappear at runtime) dotted.
 // Hovering a changed module shows a summary of its changed declarations.
-export function toDot({ status, edges, summaries }: Report): string {
+export function toDot({ status, edges, summaries, sections }: Report): string {
   const byDir = new Map<string, string[]>();
   for (const mod of status.keys()) {
     const dir = path.posix.dirname(mod);
@@ -50,7 +53,8 @@ export function toDot({ status, edges, summaries }: Report): string {
   }
 
   const embedded = Buffer.from(JSON.stringify(Object.fromEntries(summaries))).toString("base64");
-  const chunks = (SUMMARIES_MARKER + embedded).match(new RegExp(`.{1,${CHUNK_SIZE}}`, "g"))!;
+  const embeddedSections = sections.length > 0 ? ` ${SECTIONS_MARKER}${Buffer.from(JSON.stringify(sections)).toString("base64")}` : "";
+  const chunks = (SUMMARIES_MARKER + embedded + embeddedSections).match(new RegExp(`.{1,${CHUNK_SIZE}}`, "g"))!;
   const lines = [
     "strict digraph code_review_report {",
     `  comment=${chunks.map((chunk) => `"${chunk}"`).join(" +\n    ")}`,

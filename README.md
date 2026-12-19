@@ -51,6 +51,41 @@ const html = generateReport({ base: "main", sources: ["src"], format: "html" });
 const report = buildReport({ base: "main" });
 ```
 
+## Plugins
+
+Plugins add sections to the HTML page, for the changes you care about: database schema changes, `console.log` lines, tracing or metrics calls, API calls, permission changes. Each one gets a button at the top left, with the number of files it found something in. Clicking it lists those files, and opening a file shows the details the plugin reported.
+
+A plugin is a module whose default export is a plugin or an array of them:
+
+```js
+// schema.mjs
+export default {
+  id: "sql-schema",
+  label: "DB schema changes",
+  // Optional globs. Without them, the plugin sees every changed file in the repository.
+  include: ["migrations/**", "**/*.sql"],
+  // Called for each changed file; return undefined if there's nothing to report.
+  analyze({ path, status, before, after, hunks }) {
+    if (!/create table/i.test(after ?? "")) return undefined;
+    return {
+      summary: "creates a table",
+      badge: { text: "new table", tone: "info" }, // optional; tone: info | warn | danger
+      details: [{ type: "code", text: after }],
+    };
+  },
+};
+```
+
+```sh
+npx code-review-report --plugin ./schema.mjs -o review.html
+```
+
+`before` and `after` are the file's text at the merge base and in the working tree (missing on the side where the file doesn't exist), and `hunks` lists the removed and added lines with their line numbers. A plugin that throws shows its error in its section.
+
+The details are made of generic blocks, so the page looks the same for every plugin: `text`, `code`, `list`, `keyValue`, `table` (`columns`, `rows`), `compare` (`before`, `after`) and `collapsible` (`title`, `blocks`).
+
+From code, pass `plugins` to `buildReport`. Two helpers are exported: `lineMatcher({ id, label, pattern, include?, sides? })` reports files with added or removed lines matching a regular expression, and `sqlSchemaChanges` reports schema statements in `.sql` files.
+
 ## How it works
 
 1. **Changed files.** `git diff` against the merge base of the base and `HEAD`, plus untracked files, gives the changed files in the source directories.

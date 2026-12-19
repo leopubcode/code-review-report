@@ -64,3 +64,72 @@ export interface Summary {
   changes: Change[];
   causes?: Cause[];
 }
+
+// A line of a file with its 1-based line number.
+export interface Line {
+  number: number;
+  text: string;
+}
+
+// A contiguous run of removed and added lines. `removed` numbers refer to the
+// base version, `added` numbers to the working tree.
+export interface Hunk {
+  removed: Line[];
+  added: Line[];
+}
+
+// A changed file as given to plugins. `before` is absent for an added file,
+// `after` for a removed one.
+export interface FileChange {
+  path: string;
+  status: FileStatus;
+  before?: string;
+  after?: string;
+  hunks: Hunk[];
+}
+
+// The generic building blocks of a plugin's details, rendered by the panel.
+export type Block =
+  | { type: "text"; text: string }
+  | { type: "code"; text: string }
+  | { type: "keyValue"; items: { key: string; value: string }[] }
+  | { type: "list"; items: string[] }
+  | { type: "table"; columns: string[]; rows: string[][] }
+  | { type: "compare"; before?: string; after?: string }
+  | { type: "collapsible"; title: string; blocks: Block[]; open?: boolean };
+
+export type Tone = "info" | "warn" | "danger";
+
+// What a plugin found in a file: a one-line summary for the file list, and
+// the details revealed when the file is opened.
+export interface Finding {
+  summary: string;
+  badge?: { text: string; tone?: Tone };
+  details: Block[];
+}
+
+export interface Plugin {
+  id: string;
+  // The label of the report section, e.g. "DB schema changes".
+  label: string;
+  // Glob patterns (`*`, `**`, `?`; a trailing "/" means everything under it),
+  // relative to the project. Only matching changed files are analyzed.
+  // Default: every changed file in the repository.
+  include?: string[];
+  // Returns undefined when the file has nothing to report.
+  analyze(file: FileChange): Finding | undefined;
+}
+
+export interface SectionFile {
+  file: string;
+  status: FileStatus;
+  finding: Finding;
+}
+
+// The result of a plugin: the files it reported on, or why it failed.
+export interface Section {
+  id: string;
+  label: string;
+  files: SectionFile[];
+  error?: string;
+}

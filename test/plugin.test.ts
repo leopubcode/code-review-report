@@ -1,0 +1,90 @@
+import { JSDOM } from "jsdom";
+import { TextDecoder } from "node:util";
+import { describe, expect, it } from "vitest";
+import { addSummaryPanel, buildReport, globToRegExp, lineMatcher, sqlSchemaChanges, toDot, type Plugin } from "../src/index.js";
+import { TSCONFIG, fixtureRepo } from "./helpers.js";
+
+const BASE = {
+  "tsconfig.json": TSCONFIG,
+  "src/app.ts": "export const a = 1;\nconsole.log('x');\n",
+  "migrations/001.sql": "CREATE TABLE users (id int);\n",
+  "docs/notes.md": "# notes\n",
+};
+const HEAD = {
+  "src/app.ts": "export const a = 2;\nconsole.log('y');\nconsole.log('z');\n",
+  "migrations/002.sql": "-- add orders\nCREATE TABLE orders (id int);\nALTER TABLE users ADD COLUMN age int;\nDROP TABLE legacy;\n",
+};
+const WORKING = { "docs/notes.md": "# notes\nconsole.log('doc')\n", "src/new.ts": "console.log(1);\n" };
+
+describe("globToRegExp", () => {
+  it("matches *, ** and directories", () => {
+    expect(globToRegExp("**/*.sql").test("migrations/a.sql")).toBe(true);
+    expect(globToRegExp("**/*.sql").test("a.sql")).toBe(true);
+    expect(globToRegExp("*.sql").test("migrations/a.sql")).toBe(false);
+    expect(globToRegExp("migrations/").test("migrations/x/a.sql")).toBe(true);
+    expect(globToRegExp("src/*.ts").test("src/a.tsx")).toBe(false);
+  });
+});
+
+describe("plugins", () => {
+  const consoleLog = lineMatcher({ id: "console", label: "console.log", pattern: /console\.log/ });
+
+  it("scans every changed file by default and only the included ones otherwise", () => {
+    const dir = fixtureRepo(BASE, HEAD, WORKING);
+    const everywhere = buildReport({ cwd: dir, plugins: [consoleLog] }).sections[0];
+    expect(everywhere.files.map((f) => f.file)).toEqual(["docs/notes.md", "src/app.ts", "src/new.ts"]);
+
+    const onlySrc = buildReport({ cwd: dir, plugins: [{ ...consoleLog, include: ["src/**"] }] }).sections[0];
+    expect(onlySrc.files.map((f) => f.file)).toEqual(["src/app.ts", "src/new.ts"]);
+    const app = onlySrc.files[0].finding;
+    expect(app.summary).toBe("2 added, 1 removed");
+    expect(app.details).toEqual([
+      { type: "table", columns: ["", "Line", "Code"], rows: [["+", "2", "console.log('y');"], ["+", "3", "console.log('z');"], ["−", "2", "console.log('x');"]] },
+    ]);
+    expect(onlySrc.files[1].finding.summary).toBe("1 added");
+  });
+
+  it("reports schema changes in sql files", () => {
+    const dir = fixtureRepo(BASE, HEAD, WORKING);
+    const [section] = buildReport({ cwd: dir, plugins: [sqlSchemaChanges] }).sections;
+    expect(section.files.map((f) => f.file)).toEqual(["migrations/002.sql"]);
+    const { summary, badge, details } = section.files[0].finding;
+    expect(summary).toBe("CREATE TABLE orders; ALTER TABLE ADD COLUMN users.age; DROP TABLE legacy");
+    expect(badge).toEqual({ text: "destructive", tone: "danger" });
+    expect(details[0]).toMatchObject({ type: "table", rows: [["CREATE TABLE", "orders", expect.any(String)], expect.anything(), expect.anything()] });
+  });
+
+  it("reports a failing plugin in its section", () => {
+    const dir = fixtureRepo(BASE, HEAD);
+    const broken: Plugin = { id: "broken", label: "Broken", analyze: () => { throw new Error("boom"); } };
+    expect(buildReport({ cwd: dir, plugins: [broken, consoleLog] }).sections.map((s) => [s.id, s.error])).toEqual([["broken", "boom"], ["console", undefined]]);
+  });
+
+  it("shows sections in the panel, revealing details per file", () => {
+    const dir = fixtureRepo(BASE, HEAD, WORKING);
+    const report = buildReport({ cwd: dir, plugins: [sqlSchemaChanges, consoleLog] });
+    const html = addSummaryPanel("<!doctype html><html><body><svg></svg></body></html>");
+    const comment = `depgraphsummaries:${Buffer.from("{}").toString("base64")} depgraphsections:${Buffer.from(JSON.stringify(report.sections)).toString("base64")}`;
+    const dom = new JSDOM(html.replace("<svg>", `<svg><!-- ${comment} -->`), {
+      runScripts: "dangerously",
+      beforeParse(window) {
+        (window as unknown as { TextDecoder: typeof TextDecoder }).TextDecoder = TextDecoder;
+      },
+    });
+    const { document } = dom.window;
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>("#sections-bar button")];
+    expect(buttons.map((b) => b.textContent)).toEqual(["DB schema changes1", "console.log3"]);
+    buttons[0].click();
+    const panel = document.getElementById("summary-panel")!;
+    expect(panel.hidden).toBe(false);
+    expect([...panel.querySelectorAll(".section-file > summary code")].map((e) => e.textContent)).toEqual(["migrations/002.sql"]);
+    expect(panel.querySelector(".section-file .badge.danger")!.textContent).toBe("destructive");
+    expect(panel.querySelectorAll(".section-file table.block tr").length).toBe(4);
+  });
+
+  it("keeps the dot comment unchanged without plugins", () => {
+    const dir = fixtureRepo(BASE, HEAD);
+    expect(toDot(buildReport({ cwd: dir }))).not.toContain("depgraphsections");
+    expect(toDot(buildReport({ cwd: dir, plugins: [consoleLog] }))).toContain("depgraphsections");
+  });
+});

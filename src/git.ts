@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { FileStatus } from "./types.js";
+import type { FileChange, FileStatus, Hunk } from "./types.js";
 
 // A project directory inside a git repository. `prefix` is the project's path
 // from the repository root ("" or ending in "/").
@@ -44,6 +44,49 @@ export function changedFiles(repo: Repo, revision: string, paths: string[]): Map
     if (file) changes.set(file, "added");
   }
   return changes;
+}
+
+// A changed file with its contents on both sides and its hunks, for plugins.
+// Binary files have no contents or hunks.
+export function fileChange(repo: Repo, revision: string, file: string, status: FileStatus): FileChange {
+  const absolute = path.join(repo.projectDir, file);
+  const before = status === "added" ? undefined : show(repo, revision, file);
+  const after = status === "removed" || !existsSync(absolute) ? undefined : readFileSync(absolute, "utf8");
+  if (before?.includes("\0") || after?.includes("\0")) return { path: file, status, hunks: [] };
+  return { path: file, status, before, after, hunks: hunksOf(repo, revision, file, status, after) };
+}
+
+function show(repo: Repo, revision: string, file: string): string | undefined {
+  try {
+    return run(repo.root, "show", `${revision}:${path.posix.join(repo.prefix, file)}`);
+  } catch {
+    return undefined;
+  }
+}
+
+function hunksOf(repo: Repo, revision: string, file: string, status: FileStatus, after: string | undefined): Hunk[] {
+  const toLines = (text: string) => text.replace(/\n$/, "").split("\n").map((t, i) => ({ number: i + 1, text: t }));
+  // Untracked files aren't in the diff.
+  if (status === "added" && after !== undefined && run(repo.projectDir, "ls-files", "--", file).trim() === "") {
+    return after === "" ? [] : [{ removed: [], added: toLines(after) }];
+  }
+  const diff = run(repo.projectDir, "diff", "-U0", "--no-renames", "--relative", revision, "--", file);
+  const hunks: Hunk[] = [];
+  let removedNumber = 0;
+  let addedNumber = 0;
+  for (const line of diff.split("\n")) {
+    const header = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
+    if (header) {
+      hunks.push({ removed: [], added: [] });
+      removedNumber = Number(header[1]);
+      addedNumber = Number(header[2]);
+    } else if (hunks.length > 0 && line.startsWith("-")) {
+      hunks.at(-1)!.removed.push({ number: removedNumber++, text: line.slice(1) });
+    } else if (hunks.length > 0 && line.startsWith("+")) {
+      hunks.at(-1)!.added.push({ number: addedNumber++, text: line.slice(1) });
+    }
+  }
+  return hunks;
 }
 
 // Extracts the given paths (relative to the project, missing ones skipped) at

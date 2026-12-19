@@ -7,12 +7,15 @@ import { cruise, type CruiseOptions } from "./cruise.js";
 import { toDot } from "./dot.js";
 import { changedFiles, mergeBase, openRepo, withRevision } from "./git.js";
 import { diffGraphs } from "./graph-diff.js";
+import { runPlugins } from "./plugin.js";
 import { renderHtml, renderSvg } from "./render.js";
-import type { Edge, FileStatus, ModuleStatus, Summary } from "./types.js";
+import type { Edge, FileStatus, ModuleStatus, Plugin, Section, Summary } from "./types.js";
 
 export { formatSummary } from "./change-summary.js";
 export { toDot } from "./dot.js";
 export { addSummaryPanel } from "./panel.js";
+export { globToRegExp, lineMatcher, runPlugins } from "./plugin.js";
+export { sqlSchemaChanges } from "./plugins/sql-schema.js";
 export { renderHtml, renderSvg } from "./render.js";
 export type * from "./types.js";
 
@@ -30,6 +33,10 @@ export interface ReportOptions {
   // dependency-cruiser config file. Default: the project's
   // .dependency-cruiser.{js,cjs,mjs,json}, else a built-in one.
   config?: string;
+  // Plugins that analyze the changed files into report sections. Each scans
+  // the files matching its `include` patterns, or every changed file in the
+  // repository if it has none.
+  plugins?: Plugin[];
 }
 
 export type Format = "html" | "svg" | "dot";
@@ -43,6 +50,8 @@ export interface Report {
   status: Map<string, ModuleStatus>;
   edges: Edge[];
   summaries: Map<string, Summary>;
+  // One per plugin, in order.
+  sections: Section[];
 }
 
 const CONFIG_FILES = [".dependency-cruiser.js", ".dependency-cruiser.cjs", ".dependency-cruiser.mjs", ".dependency-cruiser.json"];
@@ -87,7 +96,7 @@ export function buildReport(options: ReportOptions = {}): Report {
     const modCauses = causes.get(mod);
     summaries.set(mod, modCauses?.length ? { ...summary, causes: modCauses } : summary);
   }
-  return { base, mergeBase: revision, status, edges, summaries };
+  return { base, mergeBase: revision, status, edges, summaries, sections: runPlugins(repo, revision, options.plugins ?? []) };
 }
 
 export function generateReport(options: ReportOptions & { format?: Format } = {}): string {
