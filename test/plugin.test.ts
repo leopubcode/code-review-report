@@ -2,7 +2,7 @@ import { JSDOM } from "jsdom";
 import { TextDecoder } from "node:util";
 import { describe, expect, it } from "vitest";
 import { addSummaryPanel, buildReport, globToRegExp, toDot, type Plugin } from "../src/index.js";
-import { analyticsEvents, envVariables, lineMatcher, logCalls, packageChanges, reactComponents, reactForms, sqlSchemaChanges, todos } from "../src/plugins/index.js";
+import { analyticsEvents, cleanArchitecture, envVariables, lineMatcher, logCalls, packageChanges, reactComponents, reactForms, sqlSchemaChanges, todos } from "../src/plugins/index.js";
 import { TSCONFIG, fixtureRepo } from "./helpers.js";
 
 const BASE = {
@@ -398,6 +398,61 @@ describe("plugins", () => {
     it("takes custom objects and functions", () => {
       const [section] = buildReport({ cwd: dir(), plugins: [envVariables({ objects: ["*.env"], functions: ["getEnv"], include: ["src/config.ts"] })] }).sections;
       expect(rows(section, "src/config.ts").map((r) => r[1])).toEqual(["DB_HOST", "DB_PORT", "VITE_FLAG", "(dynamic) name", "QUOTED", "CUSTOM", "NOT_AN_ENV", "OLD_KEY"]);
+    });
+  });
+
+  describe("cleanArchitecture", () => {
+    const dir = () =>
+      fixtureRepo(
+        {
+          "src/domain/models/User.ts": "export class User { name = 'a'; }\nexport const helper = 1;\n",
+          "src/services/auth.service.ts": "export class Authenticator {}\n",
+          "src/app.ts": "export class OrderFactory { make() { return 1; } }\nexport class Other {}\n",
+          "src/util.ts": "export const x = 1;\n",
+          "src/use-cases/Same.ts": "export class Same {}\n",
+        },
+        {
+          "src/domain/models/User.ts": "export class User { name = 'b'; }\nexport const helper = 2;\n",
+          "src/services/auth.service.ts": null,
+          "src/infra/UserRepository.ts": "export interface UserRepository {}\nexport class SqlUserRepository implements UserRepository {}\n",
+          "src/factories/make.ts": "export function makeUser() { return 1; }\n",
+          "src/app.ts": "export class OrderFactory {\n  make() { return 1; }\n}\nexport class Other { x = 1; }\n",
+          "src/util.ts": "export const x = 2;\n",
+          "src/use-cases/Same.ts": "export class Same { run() {} }\n",
+        },
+      );
+    const rows = (section: { files: { file: string; finding: { details: unknown[] } }[] }, file: string) =>
+      (section.files.find((f) => f.file === file)!.finding.details[0] as { rows: string[][] }).rows;
+
+    it("lists repositories, models, services and factories that were added, modified or removed", () => {
+      const [section] = buildReport({ cwd: dir(), plugins: [cleanArchitecture()] }).sections;
+      expect(section.label).toBe("Clean architecture");
+      expect(section.files.map((f) => [f.file, f.finding.summary])).toEqual([
+        ["src/domain/models/User.ts", "model: 2 modified"],
+        ["src/factories/make.ts", "factory: 1 added"],
+        ["src/infra/UserRepository.ts", "repository: 2 added"],
+        ["src/services/auth.service.ts", "service: 1 removed"],
+      ]);
+      expect(rows(section, "src/domain/models/User.ts")).toEqual([
+        ["model", "User", "class", "modified", "path matches **/models/**"],
+        ["model", "helper", "const", "modified", "path matches **/models/**"],
+      ]);
+      expect(rows(section, "src/factories/make.ts")).toEqual([["factory", "makeUser", "function", "added", "path matches **/factories/**"]]);
+      expect(rows(section, "src/infra/UserRepository.ts")).toEqual([
+        ["repository", "UserRepository", "interface", "added", "name ends with Repository"],
+        ["repository", "SqlUserRepository", "class", "added", "name ends with Repository"],
+      ]);
+      expect(rows(section, "src/services/auth.service.ts")).toEqual([["service", "Authenticator", "class", "removed", "path matches **/services/**"]]);
+    });
+
+    it("takes custom layers, and can remove default ones", () => {
+      const plugin = cleanArchitecture({ layers: { usecase: { paths: ["**/use-cases/**"] }, model: false, factory: false } });
+      const [section] = buildReport({ cwd: dir(), plugins: [plugin] }).sections;
+      expect(section.files.map((f) => [f.file, f.finding.summary])).toEqual([
+        ["src/infra/UserRepository.ts", "repository: 2 added"],
+        ["src/services/auth.service.ts", "service: 1 removed"],
+        ["src/use-cases/Same.ts", "usecase: 1 modified"],
+      ]);
     });
   });
 });

@@ -1,6 +1,7 @@
 // The built-in plugins, exported as code-review-report/plugins.
 export { lineMatcher } from "../plugin.js";
 export { analyticsEvents, type AnalyticsCall, type AnalyticsEventsOptions } from "./analytics-events.js";
+export { cleanArchitecture, type CleanArchitectureOptions, type LayerConfig } from "./clean-architecture.js";
 export { envVariables, type EnvVariablesOptions } from "./env-variables.js";
 export { logCalls, type LogCallsOptions } from "./log-calls.js";
 export { packageChanges, type PackageChangesOptions } from "./package-changes.js";

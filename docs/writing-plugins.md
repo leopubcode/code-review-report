@@ -10,6 +10,7 @@ These are exported from `code-review-report/plugins`; to use them from the comma
 | --- | --- |
 | `lineMatcher({ id, label, pattern, include?, sides? })` | Files with added or removed lines (`sides`: `"added"`, `"removed"`; default both) matching a regular expression, e.g. `console.log`, a tracing call or a metric |
 | `sqlSchemaChanges` | Schema statements (create, drop, alter, truncate) in changed `.sql` files; drops are badged as destructive |
+| `cleanArchitecture({ layers?, include?, label?, id? })` | Clean architecture modules that changed script files add, modify or remove: repositories, models (and entities), services and factories by default, each declaration (class, interface, type, function, const) with its layer, kind and status, and why it was detected. A declaration belongs to a layer by its name's suffix (`UserRepository`, `OrderFactory`; `Model`/`Entity` for models), or else by its file's path (`**/repositories/**`, `**/*.service.*`, `**/factories/**` and so on). `layers` adds your own (`{ usecase: { suffixes: ["UseCase"], paths: ["**/use-cases/**"] } }`), replaces a default of the same name, or removes one with `false`. A declaration counts as modified when its code changes, not its comments or formatting |
 | `envVariables({ objects?, functions?, include?, label?, id? })` | Environment variables that changed script files start or stop referencing, by name, with the expression and line. Finds `process.env.NAME`, `process.env["NAME"]`, `const { NAME } = process.env`, `import.meta.env.NAME`, `Bun.env.NAME` and `Deno.env.get("NAME")`. `objects` (default `["process.env", "import.meta.env", "Bun.env"]`) and `functions` (default `["Deno.env.get"]`, e.g. add your own `getEnv`) are patterns where `*` stands for any name or dotted path. A name only known at runtime is shown as `(dynamic)` with its expression |
 | `packageChanges({ include?, label?, id? })` | Changes to `dependencies`, `devDependencies`, `peerDependencies`, `optionalDependencies` and `scripts` in changed `package.json` files (by default all of them in the project, so monorepo packages too), each as added, removed or updated with the versions or commands before and after. Other changes, like a version bump, aren't listed; a file that isn't valid JSON is flagged |
 | `analyticsEvents({ calls?, include?, label?, id? })` | Analytics events (Mixpanel, Segment and the like) tracked by changed script files, as added, modified or removed, named by the call's arguments. `calls` (default `["*.track", "*.identify"]`) are callee patterns, where `*` stands for any name or dotted path; an entry can be `{ pattern, arg }` to say which argument holds the event name (default the first). A string is the name as written, an object such as Segment's `track({ event: "..." })` is named by its `event` or `name` property, and anything else (a constant, a user id) is shown as source text. Calls are parsed, so multi-line calls work, and a call whose properties changed is one modified event with before/after code |
@@ -35,6 +36,25 @@ export default analyticsEvents({
   calls: ["*.track", "*.identify", { pattern: "*.page", arg: 1 }, "trackEvent"],
   include: ["src/**"],
   label: "Analytics",
+});
+```
+
+**`cleanArchitecture`**: the repositories, models, services and factories added, modified or removed.
+
+```js
+import { cleanArchitecture } from "code-review-report/plugins";
+
+// repository, model (and entity), service and factory
+export default cleanArchitecture();
+
+// Add a layer of your own, replace a default's rules, or drop one
+export default cleanArchitecture({
+  layers: {
+    usecase: { suffixes: ["UseCase"], paths: ["**/use-cases/**"] },
+    service: { suffixes: ["Service", "Manager"], paths: ["src/application/**"] },
+    model: false,
+  },
+  include: ["src/**"],
 });
 ```
 
@@ -106,12 +126,13 @@ export default todos({ labels: ["TODO", "FIXME", "HACK", "@todo"], include: ["sr
 
 ```js
 // review-plugins.mjs
-import { analyticsEvents, envVariables, lineMatcher, logCalls, packageChanges, reactForms, sqlSchemaChanges, todos } from "code-review-report/plugins";
+import { analyticsEvents, cleanArchitecture, envVariables, lineMatcher, logCalls, packageChanges, reactForms, sqlSchemaChanges, todos } from "code-review-report/plugins";
 
 export default [
   sqlSchemaChanges,
   todos({ labels: ["TODO", "FIXME"] }),
   analyticsEvents(),
+  cleanArchitecture(),
   packageChanges(),
   envVariables(),
   logCalls({ loggers: ["console.*", "*.logger.*"] }),
