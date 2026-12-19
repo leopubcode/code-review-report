@@ -1,7 +1,7 @@
 import { JSDOM } from "jsdom";
 import { TextDecoder } from "node:util";
 import { describe, expect, it } from "vitest";
-import { addSummaryPanel, analyticsEvents, buildReport, globToRegExp, lineMatcher, logCalls, reactComponents, reactForms, sqlSchemaChanges, todos, toDot, type Plugin } from "../src/index.js";
+import { addSummaryPanel, analyticsEvents, buildReport, globToRegExp, lineMatcher, logCalls, packageChanges, reactComponents, reactForms, sqlSchemaChanges, todos, toDot, type Plugin } from "../src/index.js";
 import { TSCONFIG, fixtureRepo } from "./helpers.js";
 
 const BASE = {
@@ -291,6 +291,65 @@ describe("plugins", () => {
     it("rejects empty patterns", () => {
       expect(() => analyticsEvents({ calls: [] })).toThrow("calls");
       expect(() => analyticsEvents({ calls: [" "] })).toThrow("patterns");
+    });
+  });
+
+  describe("packageChanges", () => {
+    const manifest = (value: object) => JSON.stringify(value, null, 2);
+    const dir = () =>
+      fixtureRepo(
+        {
+          "package.json": manifest({
+            name: "app",
+            version: "1.0.0",
+            scripts: { build: "tsc", test: "vitest" },
+            dependencies: { a: "^1.0.0", b: "^1.0.0", same: "1.0.0" },
+          }),
+          "packages/x/package.json": manifest({ name: "x", version: "1.0.0" }),
+          "packages/y/package.json": manifest({ name: "y", dependencies: { z: "1" } }),
+        },
+        {
+          "package.json": manifest({
+            name: "app",
+            version: "1.1.0",
+            scripts: { build: "tsc -p tsconfig.build.json", lint: "eslint ." },
+            dependencies: { a: "^2.0.0", c: "^3.0.0", same: "1.0.0" },
+            devDependencies: { vitest: "^5.0.0" },
+          }),
+          "packages/x/package.json": manifest({ name: "x", version: "1.0.1" }),
+          "packages/y/package.json": "{ not json",
+        },
+      );
+
+    it("lists added, removed and updated dependencies and scripts", () => {
+      const [section] = buildReport({ cwd: dir(), plugins: [packageChanges()] }).sections;
+      expect(section.files.map((f) => f.file)).toEqual(["package.json", "packages/y/package.json"]);
+      const root = section.files[0].finding;
+      expect(root.summary).toBe("dependencies: 2 added, 1 updated, 1 removed; scripts: 1 added, 1 updated, 1 removed");
+      expect(root.details).toEqual([
+        {
+          type: "table",
+          columns: ["Dependency", "Type", "Change", "Before", "After"],
+          rows: [
+            ["a", "dependencies", "updated", "^1.0.0", "^2.0.0"],
+            ["b", "dependencies", "removed", "^1.0.0", ""],
+            ["c", "dependencies", "added", "", "^3.0.0"],
+            ["vitest", "devDependencies", "added", "", "^5.0.0"],
+          ],
+        },
+        {
+          type: "table",
+          columns: ["Script", "Change", "Before", "After"],
+          rows: [["build", "updated", "tsc", "tsc -p tsconfig.build.json"], ["lint", "added", "", "eslint ."], ["test", "removed", "vitest", ""]],
+        },
+      ]);
+      expect(section.files[1].finding).toMatchObject({ summary: "not valid JSON", badge: { tone: "danger" } });
+    });
+
+    it("lists the dependencies of a new package.json", () => {
+      const dir = fixtureRepo({ "src/a.ts": "export {};\n" }, { "package.json": manifest({ name: "n", dependencies: { a: "1" } }) });
+      const [section] = buildReport({ cwd: dir, plugins: [packageChanges()] }).sections;
+      expect(section.files[0].finding.summary).toBe("dependencies: 1 added");
     });
   });
 });
