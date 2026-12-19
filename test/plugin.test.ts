@@ -1,7 +1,7 @@
 import { JSDOM } from "jsdom";
 import { TextDecoder } from "node:util";
 import { describe, expect, it } from "vitest";
-import { addSummaryPanel, buildReport, globToRegExp, lineMatcher, reactComponents, reactForms, sqlSchemaChanges, toDot, type Plugin } from "../src/index.js";
+import { addSummaryPanel, buildReport, globToRegExp, lineMatcher, reactComponents, reactForms, sqlSchemaChanges, todos, toDot, type Plugin } from "../src/index.js";
 import { TSCONFIG, fixtureRepo } from "./helpers.js";
 
 const BASE = {
@@ -148,6 +148,37 @@ describe("plugins", () => {
     it("shows nothing when no form is involved", () => {
       const dir = fixtureRepo(BASE_FORMS, { "src/Page.tsx": "export function Page() { return <div>changed</div>; }\n" });
       expect(buildReport({ cwd: dir, plugins: [reactForms()] }).sections[0].files).toEqual([]);
+    });
+  });
+
+  describe("todos", () => {
+    const dir = () =>
+      fixtureRepo(
+        { "src/a.ts": "// TODO: old\nexport const a = 1;\n", "src/b.ts": "export const b = 1;\n" },
+        {
+          "src/a.ts": "export const a = 1;\n",
+          "src/b.ts": "// TODO: one\n// FIXME(me): two\nconst todo = 'TODOS';\n/* @hack three */\nexport const b = 1;\n",
+        },
+      );
+
+    it("lists added and removed TODOs, matching whole words only", () => {
+      const [section] = buildReport({ cwd: dir(), plugins: [todos()] }).sections;
+      expect(section.label).toBe("TODO");
+      expect(section.files.map((f) => [f.file, f.finding.summary])).toEqual([["src/a.ts", "1 removed"], ["src/b.ts", "1 added"]]);
+      expect(section.files[1].finding.details).toEqual([{ type: "table", columns: ["", "Line", "Label", "Code"], rows: [["+", "1", "TODO", "// TODO: one"]] }]);
+      expect(section.files[0].finding.badge).toBeUndefined();
+      expect(section.files[1].finding.badge).toEqual({ text: "new", tone: "warn" });
+    });
+
+    it("looks for custom labels, including ones with special characters", () => {
+      const [section] = buildReport({ cwd: dir(), plugins: [todos({ labels: ["TODO", "FIXME", "@hack"], include: ["src/b.ts"] })] }).sections;
+      expect(section.label).toBe("TODOs");
+      expect(section.files.map((f) => f.file)).toEqual(["src/b.ts"]);
+      expect((section.files[0].finding.details[0] as { rows: string[][] }).rows.map((r) => r[2])).toEqual(["TODO", "FIXME", "@hack"]);
+    });
+
+    it("rejects empty labels", () => {
+      expect(() => todos({ labels: [] })).toThrow("labels");
     });
   });
 });

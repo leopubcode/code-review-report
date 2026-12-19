@@ -18,6 +18,7 @@ export { globToRegExp, lineMatcher, runPlugins } from "./plugin.js";
 export { reactComponents } from "./plugins/react-components.js";
 export { reactForms, type ReactFormsOptions } from "./plugins/react-forms.js";
 export { sqlSchemaChanges } from "./plugins/sql-schema.js";
+export { todos, type TodosOptions } from "./plugins/todos.js";
 export { renderHtml, renderSvg } from "./render.js";
 export type * from "./types.js";
 
