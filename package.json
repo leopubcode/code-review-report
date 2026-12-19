@@ -1,0 +1,42 @@
+{
+  "name": "code-review-report",
+  "version": "0.1.0",
+  "description": "An interactive dependency graph of what a branch changed: changed modules, the modules they affect, and a summary of the changed declarations in each file.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "code-review-report": "dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "default-config.cjs"
+  ],
+  "engines": {
+    "node": ">=20.11"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc",
+    "test": "vitest run",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "dependency-cruiser": "^18.9.1"
+  },
+  "peerDependencies": {
+    "typescript": ">=5.0"
+  },
+  "devDependencies": {
+    "@types/jsdom": "^21.1.7",
+    "@types/node": "^24.19.5",
+    "jsdom": "^26.1.0",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}
