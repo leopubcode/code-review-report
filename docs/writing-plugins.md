@@ -11,6 +11,7 @@ These are exported from `code-review-report/plugins`; to use them from the comma
 | `lineMatcher({ id, label, pattern, include?, sides? })` | Files with added or removed lines (`sides`: `"added"`, `"removed"`; default both) matching a regular expression, e.g. `console.log`, a tracing call or a metric |
 | `sqlSchemaChanges` | Schema statements (create, drop, alter, truncate) in changed `.sql` files; drops are badged as destructive |
 | `cleanArchitecture({ layers?, include?, label?, id? })` | Clean architecture modules that changed script files add, modify or remove: repositories, models (and entities), services and factories by default, each declaration (class, interface, type, function, const) with its layer, kind and status, and why it was detected. A declaration belongs to a layer by its name's suffix (`UserRepository`, `OrderFactory`; `Model`/`Entity` for models), or else by its file's path (`**/repositories/**`, `**/*.service.*`, `**/factories/**` and so on). `layers` adds your own (`{ usecase: { suffixes: ["UseCase"], paths: ["**/use-cases/**"] } }`), replaces a default of the same name, or removes one with `false`. A declaration counts as modified when its code changes, not its comments or formatting |
+| `trpcServer({ routers?, include?, label?, id? })` | Changes to the operations of tRPC routers in changed script files: queries, mutations and subscriptions that are added, removed, modified or renamed, with their router, path (`posts.list` for a router nested in another) and type. A modified operation lists what changed (its procedure and middleware, `input`, `output` or handler) and has a before/after view. An operation that disappeared while one with identical code appeared in the same file is a rename. A file with a removed or renamed operation gets a "breaking" badge, since clients call operations by name. Routers are the calls `router({...})`, `*.router({...})` and `createTRPCRouter({...})`; `routers` replaces those patterns. Routers and procedures mounted by name (`admin: adminRouter`) are listed as `reference` |
 | `envVariables({ objects?, functions?, include?, label?, id? })` | Environment variables that changed script files start or stop referencing, by name, with the expression and line. Finds `process.env.NAME`, `process.env["NAME"]`, `const { NAME } = process.env`, `import.meta.env.NAME`, `Bun.env.NAME` and `Deno.env.get("NAME")`. `objects` (default `["process.env", "import.meta.env", "Bun.env"]`) and `functions` (default `["Deno.env.get"]`, e.g. add your own `getEnv`) are patterns where `*` stands for any name or dotted path. A name only known at runtime is shown as `(dynamic)` with its expression |
 | `packageChanges({ include?, label?, id? })` | Changes to `dependencies`, `devDependencies`, `peerDependencies`, `optionalDependencies` and `scripts` in changed `package.json` files (by default all of them in the project, so monorepo packages too), each as added, removed or updated with the versions or commands before and after. Other changes, like a version bump, aren't listed; a file that isn't valid JSON is flagged |
 | `analyticsEvents({ calls?, include?, label?, id? })` | Analytics events (Mixpanel, Segment and the like) tracked by changed script files, as added, modified or removed, named by the call's arguments. `calls` (default `["*.track", "*.identify"]`) are callee patterns, where `*` stands for any name or dotted path; an entry can be `{ pattern, arg }` to say which argument holds the event name (default the first). A string is the name as written, an object such as Segment's `track({ event: "..." })` is named by its `event` or `name` property, and anything else (a constant, a user id) is shown as source text. Calls are parsed, so multi-line calls work, and a call whose properties changed is one modified event with before/after code |
@@ -56,6 +57,18 @@ export default cleanArchitecture({
   },
   include: ["src/**"],
 });
+```
+
+**`trpcServer`**: the operations of tRPC routers added, modified, renamed or removed.
+
+```js
+import { trpcServer } from "code-review-report/plugins";
+
+// router({...}), t.router({...}) and createTRPCRouter({...})
+export default trpcServer();
+
+// Your own router factory, in the server code only
+export default trpcServer({ routers: ["router", "*.router", "createTRPCRouter", "makeRouter"], include: ["src/server/**"] });
 ```
 
 **`envVariables`**: the environment variables a file starts or stops referencing.
@@ -126,7 +139,7 @@ export default todos({ labels: ["TODO", "FIXME", "HACK", "@todo"], include: ["sr
 
 ```js
 // review-plugins.mjs
-import { analyticsEvents, cleanArchitecture, envVariables, lineMatcher, logCalls, packageChanges, reactForms, sqlSchemaChanges, todos } from "code-review-report/plugins";
+import { analyticsEvents, cleanArchitecture, envVariables, lineMatcher, logCalls, packageChanges, reactForms, sqlSchemaChanges, todos, trpcServer } from "code-review-report/plugins";
 
 export default [
   sqlSchemaChanges,
@@ -134,6 +147,7 @@ export default [
   analyticsEvents(),
   cleanArchitecture(),
   packageChanges(),
+  trpcServer(),
   envVariables(),
   logCalls({ loggers: ["console.*", "*.logger.*"] }),
   reactForms({ formComponents: ["src/ui/Form.tsx"] }),

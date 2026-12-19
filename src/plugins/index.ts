@@ -9,3 +9,4 @@ export { reactComponents } from "./react-components.js";
 export { reactForms, type ReactFormsOptions } from "./react-forms.js";
 export { sqlSchemaChanges } from "./sql-schema.js";
 export { todos, type TodosOptions } from "./todos.js";
+export { trpcServer, type TrpcServerOptions } from "./trpc-server.js";

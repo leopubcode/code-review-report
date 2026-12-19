@@ -2,7 +2,7 @@ import { JSDOM } from "jsdom";
 import { TextDecoder } from "node:util";
 import { describe, expect, it } from "vitest";
 import { addSummaryPanel, buildReport, globToRegExp, toDot, type Plugin } from "../src/index.js";
-import { analyticsEvents, cleanArchitecture, envVariables, lineMatcher, logCalls, packageChanges, reactComponents, reactForms, sqlSchemaChanges, todos } from "../src/plugins/index.js";
+import { analyticsEvents, cleanArchitecture, envVariables, lineMatcher, logCalls, packageChanges, reactComponents, reactForms, sqlSchemaChanges, todos, trpcServer } from "../src/plugins/index.js";
 import { TSCONFIG, fixtureRepo } from "./helpers.js";
 
 const BASE = {
@@ -453,6 +453,75 @@ describe("plugins", () => {
         ["src/services/auth.service.ts", "service: 1 removed"],
         ["src/use-cases/Same.ts", "usecase: 1 modified"],
       ]);
+    });
+  });
+
+  describe("trpcServer", () => {
+    const dir = () =>
+      fixtureRepo(
+        {
+          "src/user.ts": [
+            "export const userRouter = router({",
+            "  get: publicProcedure.input(z.string()).query(({ input }) => input),",
+            "  create: protectedProcedure.input(z.object({ name: z.string() })).mutation(() => 1),",
+            "  remove: publicProcedure.mutation(() => 0),",
+            "  legacy: publicProcedure.query(() => 'old'),",
+            "  posts: router({ list: publicProcedure.query(() => []) }),",
+            "  same: publicProcedure.query(() => 1),",
+            "});",
+            "const config = { get: api.query(() => 1) };",
+            "",
+          ].join("\n"),
+          "src/gone.ts": "export const goneRouter = t.router({ ping: t.procedure.query(() => 'pong') });\n",
+          "src/custom.ts": "export const c = makeRouter({ a: p.query(() => 1) });\n",
+        },
+        {
+          "src/user.ts": [
+            "export const userRouter = router({",
+            "  get: publicProcedure.input(z.number()).query(({ input }) => input),",
+            "  create: protectedProcedure.input(z.object({ name: z.string() })).mutation(() => 1),",
+            "  fetchLegacy: publicProcedure.query(() => 'old'),",
+            "  posts: router({",
+            "    list: publicProcedure.query(() => []),",
+            "    add: publicProcedure.input(z.string()).mutation(() => 1),",
+            "  }),",
+            "  same: publicProcedure.query(() => 1),",
+            "  admin: adminRouter,",
+            "  events: publicProcedure.subscription(() => 1),",
+            "});",
+            "const config = { get: api.query(() => 2) };",
+            "",
+          ].join("\n"),
+          "src/gone.ts": null,
+          "src/custom.ts": "export const c = makeRouter({ a: p.query(() => 1), b: p.query(() => 2) });\n",
+        },
+      );
+    const rows = (section: { files: { file: string; finding: { details: unknown[] } }[] }, file: string) =>
+      (section.files.find((f) => f.file === file)!.finding.details[0] as { rows: string[][] }).rows;
+
+    it("lists added, modified, renamed and removed operations", () => {
+      const [section] = buildReport({ cwd: dir(), plugins: [trpcServer()] }).sections;
+      expect(section.label).toBe("tRPC operations");
+      expect(section.files.map((f) => [f.file, f.finding.summary, f.finding.badge?.text])).toEqual([
+        ["src/gone.ts", "1 removed", "breaking"],
+        ["src/user.ts", "3 added, 1 renamed, 1 modified, 1 removed", "breaking"],
+      ]);
+      expect(rows(section, "src/user.ts")).toEqual([
+        ["userRouter", "get", "query", "modified", "changed: input"],
+        ["userRouter", "fetchLegacy", "query", "renamed", "from legacy"],
+        ["userRouter", "posts.add", "mutation", "added", "input: z.string()"],
+        ["userRouter", "admin", "reference", "added", ""],
+        ["userRouter", "events", "subscription", "added", ""],
+        ["userRouter", "remove", "mutation", "removed", ""],
+      ]);
+      expect(rows(section, "src/gone.ts")).toEqual([["goneRouter", "ping", "query", "removed", ""]]);
+      expect(section.files[1].finding.details[1]).toMatchObject({ type: "collapsible", title: "userRouter.get" });
+    });
+
+    it("takes custom router functions", () => {
+      const [section] = buildReport({ cwd: dir(), plugins: [trpcServer({ routers: ["makeRouter"], include: ["src/custom.ts", "src/user.ts"] })] }).sections;
+      expect(section.files.map((f) => f.file)).toEqual(["src/custom.ts"]);
+      expect(rows(section, "src/custom.ts")).toEqual([["c", "b", "query", "added", ""]]);
     });
   });
 });
