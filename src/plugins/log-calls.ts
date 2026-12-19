@@ -1,4 +1,5 @@
 import type { Plugin } from "../types.js";
+import { calleeRegExp } from "./callee.js";
 
 export interface LogCallsOptions {
   // The functions to look for, as the text of the callee: "console.log",
@@ -25,10 +26,7 @@ const CALL = /(?<![\w$.])[A-Za-z_$][\w$]*(?:\??\.[A-Za-z_$][\w$]*)*(?=\s*\()/g;
 export function logCalls(options: LogCallsOptions = {}): Plugin {
   const loggers = options.loggers ?? ["console.log"];
   if (loggers.length === 0 || loggers.some((logger) => logger.trim() === "")) throw new Error("logCalls: loggers must be non-empty strings");
-  const patterns = loggers.map((logger) => {
-    const source = logger.trim().split("*").map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join("[\\w$.]+");
-    return new RegExp(`^${source}$`);
-  });
+  const patterns = loggers.map(calleeRegExp);
   const matches = (callee: string) => patterns.some((pattern) => pattern.test(callee));
   return {
     id: options.id ?? "log-calls",

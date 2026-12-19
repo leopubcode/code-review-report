@@ -10,6 +10,7 @@ These are exported from `code-review-report`; to use them from the command line,
 | --- | --- |
 | `lineMatcher({ id, label, pattern, include?, sides? })` | Files with added or removed lines (`sides`: `"added"`, `"removed"`; default both) matching a regular expression, e.g. `console.log`, a tracing call or a metric |
 | `sqlSchemaChanges` | Schema statements (create, drop, alter, truncate) in changed `.sql` files; drops are badged as destructive |
+| `analyticsEvents({ calls?, include?, label?, id? })` | Analytics events (Mixpanel, Segment and the like) tracked by changed script files, as added, modified or removed, named by the call's arguments. `calls` (default `["*.track", "*.identify"]`) are callee patterns, where `*` stands for any name or dotted path; an entry can be `{ pattern, arg }` to say which argument holds the event name (default the first). A string is the name as written, an object such as Segment's `track({ event: "..." })` is named by its `event` or `name` property, and anything else (a constant, a user id) is shown as source text. Calls are parsed, so multi-line calls work, and a call whose properties changed is one modified event with before/after code |
 | `logCalls({ loggers?, include?, label?, id? })` | Log calls added or removed by the change. `loggers` (default `["console.log"]`) lists callees to look for; `*` stands for any name or dotted path, so `"*.log"` matches `logger.log` and `this.app.logger.log`, and `"console.*"` matches every console method. Matching is on the text of each changed line, so calls in comments and strings count |
 | `todos({ labels?, include? })` | TODO comments added or removed by the change. `labels` (default `["TODO"]`) replaces the default, so use e.g. `["TODO", "FIXME", "HACK", "@todo"]` for custom ones; a label matches as a whole word, case-sensitively |
 | `reactComponents` | React components of changed `.tsx` and `.jsx` files, added, removed or modified |
@@ -17,11 +18,12 @@ These are exported from `code-review-report`; to use them from the command line,
 
 ```js
 // review-plugins.mjs
-import { lineMatcher, logCalls, reactForms, sqlSchemaChanges, todos } from "code-review-report";
+import { analyticsEvents, lineMatcher, logCalls, reactForms, sqlSchemaChanges, todos } from "code-review-report";
 
 export default [
   sqlSchemaChanges,
   todos({ labels: ["TODO", "FIXME"] }),
+  analyticsEvents(),
   logCalls({ loggers: ["console.*", "*.logger.*"] }),
   reactForms({ formComponents: ["src/ui/Form.tsx"] }),
   lineMatcher({ id: "console", label: "console.log", pattern: /console\.log/, include: ["src/**"] }),

@@ -1,7 +1,7 @@
 import { JSDOM } from "jsdom";
 import { TextDecoder } from "node:util";
 import { describe, expect, it } from "vitest";
-import { addSummaryPanel, buildReport, globToRegExp, lineMatcher, logCalls, reactComponents, reactForms, sqlSchemaChanges, todos, toDot, type Plugin } from "../src/index.js";
+import { addSummaryPanel, analyticsEvents, buildReport, globToRegExp, lineMatcher, logCalls, reactComponents, reactForms, sqlSchemaChanges, todos, toDot, type Plugin } from "../src/index.js";
 import { TSCONFIG, fixtureRepo } from "./helpers.js";
 
 const BASE = {
@@ -230,6 +230,67 @@ describe("plugins", () => {
 
     it("rejects empty loggers", () => {
       expect(() => logCalls({ loggers: [""] })).toThrow("loggers");
+    });
+  });
+
+  describe("analyticsEvents", () => {
+    const dir = () =>
+      fixtureRepo(
+        {
+          "src/a.ts": "analytics.track('Signup', { plan: 'a' });\nmixpanel.track('Old');\nanalytics.track('Same');\ntrack('bare');\n",
+          "src/old.ts": "this.segment.identify(user.id);\n",
+        },
+        {
+          "src/a.ts": [
+            "// moved down, but unchanged",
+            "analytics.track('Same');",
+            "analytics.track('Signup', { plan: 'b' });",
+            "analytics?.identify(user.id, { email });",
+            "analytics.track({",
+            "  event: 'Purchase',",
+            "  properties: {},",
+            "});",
+            "this.mixpanel.track(Events.CHECKOUT);",
+            "track('bare');",
+            "analytics.page('Home', 'Landing');",
+            "",
+          ].join("\n"),
+          "src/old.ts": null,
+          "README.md": "analytics.track('docs');\n",
+        },
+      );
+    const rows = (section: { files: { file: string; finding: { details: unknown[] } }[] }, file: string) =>
+      (section.files.find((f) => f.file === file)!.finding.details[0] as { rows: string[][] }).rows;
+
+    it("lists events by default for track and identify, named by their arguments", () => {
+      const [section] = buildReport({ cwd: dir(), plugins: [analyticsEvents()] }).sections;
+      expect(section.label).toBe("Analytics events");
+      expect(section.files.map((f) => f.file)).toEqual(["src/a.ts", "src/old.ts"]);
+      expect(section.files[0].finding.summary).toBe("3 added, 1 modified, 1 removed");
+      expect(rows(section, "src/a.ts")).toEqual([
+        ["modified", "Signup", "analytics.track", "3"],
+        ["added", "user.id", "analytics.identify", "4"],
+        ["added", "Purchase", "analytics.track", "5"],
+        ["added", "Events.CHECKOUT", "this.mixpanel.track", "9"],
+        ["removed", "Old", "mixpanel.track", "2"],
+      ]);
+      expect(section.files[0].finding.details[1]).toMatchObject({
+        type: "collapsible",
+        title: "Signup (analytics.track)",
+        blocks: [{ type: "compare", before: "analytics.track('Signup', { plan: 'a' })", after: "analytics.track('Signup', { plan: 'b' })" }],
+      });
+      expect(rows(section, "src/old.ts")).toEqual([["removed", "user.id", "this.segment.identify", "1"]]);
+    });
+
+    it("takes custom patterns, and the argument naming the event", () => {
+      const [section] = buildReport({ cwd: dir(), plugins: [analyticsEvents({ calls: [{ pattern: "*.page", arg: 1 }], label: "Pages" })] }).sections;
+      expect(section.label).toBe("Pages");
+      expect(rows(section, "src/a.ts")).toEqual([["added", "Landing", "analytics.page", "11"]]);
+    });
+
+    it("rejects empty patterns", () => {
+      expect(() => analyticsEvents({ calls: [] })).toThrow("calls");
+      expect(() => analyticsEvents({ calls: [" "] })).toThrow("patterns");
     });
   });
 });
