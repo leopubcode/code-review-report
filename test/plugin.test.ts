@@ -1,7 +1,7 @@
 import { JSDOM } from "jsdom";
 import { TextDecoder } from "node:util";
 import { describe, expect, it } from "vitest";
-import { addSummaryPanel, buildReport, globToRegExp, lineMatcher, reactComponents, reactForms, sqlSchemaChanges, todos, toDot, type Plugin } from "../src/index.js";
+import { addSummaryPanel, buildReport, globToRegExp, lineMatcher, logCalls, reactComponents, reactForms, sqlSchemaChanges, todos, toDot, type Plugin } from "../src/index.js";
 import { TSCONFIG, fixtureRepo } from "./helpers.js";
 
 const BASE = {
@@ -179,6 +179,57 @@ describe("plugins", () => {
 
     it("rejects empty labels", () => {
       expect(() => todos({ labels: [] })).toThrow("labels");
+    });
+  });
+
+  describe("logCalls", () => {
+    const dir = () =>
+      fixtureRepo(
+        { "src/a.ts": "console.log('old');\nexport const a = 1;\n" },
+        {
+          "src/a.ts": "export const a = 1;\n",
+          "src/b.ts": [
+            "console.log('one');",
+            "console.error('two');",
+            "this.logger?.log('three');",
+            "app.log.log('four');",
+            "foo().log('five');",
+            "function log() {}",
+            "const x = mylog('six');",
+            "logger.warn('seven');",
+            "",
+          ].join("\n"),
+        },
+      );
+    const rows = (section: { files: { file: string; finding: { details: unknown[] } }[] }, file: string) =>
+      (section.files.find((f) => f.file === file)!.finding.details[0] as { rows: string[][] }).rows.map((r) => [r[0], r[1], r[2]]);
+
+    it("lists console.log calls by default", () => {
+      const [section] = buildReport({ cwd: dir(), plugins: [logCalls()] }).sections;
+      expect(section.label).toBe("console.log");
+      expect(section.files.map((f) => [f.file, f.finding.summary])).toEqual([["src/a.ts", "1 removed"], ["src/b.ts", "1 added"]]);
+      expect(rows(section, "src/b.ts")).toEqual([["+", "1", "console.log"]]);
+    });
+
+    it("matches loggers by pattern", () => {
+      const [section] = buildReport({ cwd: dir(), plugins: [logCalls({ loggers: ["*.log", "logger.warn", "console.*"] })] }).sections;
+      expect(section.label).toBe("Log calls");
+      expect(rows(section, "src/b.ts")).toEqual([
+        ["+", "1", "console.log"],
+        ["+", "2", "console.error"],
+        ["+", "3", "this.logger.log"],
+        ["+", "4", "app.log.log"],
+        ["+", "8", "logger.warn"],
+      ]);
+    });
+
+    it("matches plain functions exactly, but not their declarations", () => {
+      const [section] = buildReport({ cwd: dir(), plugins: [logCalls({ loggers: ["log"], include: ["src/b.ts"] })] }).sections;
+      expect(section.files).toEqual([]);
+    });
+
+    it("rejects empty loggers", () => {
+      expect(() => logCalls({ loggers: [""] })).toThrow("loggers");
     });
   });
 });

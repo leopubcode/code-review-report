@@ -10,17 +10,19 @@ These are exported from `code-review-report`; to use them from the command line,
 | --- | --- |
 | `lineMatcher({ id, label, pattern, include?, sides? })` | Files with added or removed lines (`sides`: `"added"`, `"removed"`; default both) matching a regular expression, e.g. `console.log`, a tracing call or a metric |
 | `sqlSchemaChanges` | Schema statements (create, drop, alter, truncate) in changed `.sql` files; drops are badged as destructive |
+| `logCalls({ loggers?, include?, label?, id? })` | Log calls added or removed by the change. `loggers` (default `["console.log"]`) lists callees to look for; `*` stands for any name or dotted path, so `"*.log"` matches `logger.log` and `this.app.logger.log`, and `"console.*"` matches every console method. Matching is on the text of each changed line, so calls in comments and strings count |
 | `todos({ labels?, include? })` | TODO comments added or removed by the change. `labels` (default `["TODO"]`) replaces the default, so use e.g. `["TODO", "FIXME", "HACK", "@todo"]` for custom ones; a label matches as a whole word, case-sensitively |
 | `reactComponents` | React components of changed `.tsx` and `.jsx` files, added, removed or modified |
 | `reactForms({ formComponents? })` | The same for components that are forms: those rendering a `<form>` element or one of the `formComponents` (file paths or module specifiers), and the ones defined in those files |
 
 ```js
 // review-plugins.mjs
-import { lineMatcher, reactForms, sqlSchemaChanges, todos } from "code-review-report";
+import { lineMatcher, logCalls, reactForms, sqlSchemaChanges, todos } from "code-review-report";
 
 export default [
   sqlSchemaChanges,
   todos({ labels: ["TODO", "FIXME"] }),
+  logCalls({ loggers: ["console.*", "*.logger.*"] }),
   reactForms({ formComponents: ["src/ui/Form.tsx"] }),
   lineMatcher({ id: "console", label: "console.log", pattern: /console\.log/, include: ["src/**"] }),
 ];
