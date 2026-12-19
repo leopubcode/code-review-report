@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { packageBin } from "./cruise.js";
+import { addClusterDragging } from "./drag.js";
 import { addSummaryPanel } from "./panel.js";
 
 // Renders a dot graph to SVG with Graphviz's dot, which must be on PATH.
@@ -14,7 +15,8 @@ export function renderSvg(dot: string): string {
 }
 
 // Wraps the SVG in dependency-cruiser's interactive page (hovering a module
-// highlights its edges) and adds the summary panel.
+// highlights its edges), adds the summary panel and makes the directory
+// containers draggable.
 export function renderHtml(svg: string): string {
   const result = spawnSync(process.execPath, [packageBin("dependency-cruiser", "depcruise-wrap-stream-in-html")], {
     input: svg,
@@ -23,5 +25,5 @@ export function renderHtml(svg: string): string {
   });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`wrapping the SVG in HTML failed: ${result.stderr}`);
-  return addSummaryPanel(result.stdout);
+  return addClusterDragging(addSummaryPanel(result.stdout));
 }

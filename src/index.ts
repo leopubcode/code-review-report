@@ -13,6 +13,7 @@ import type { Edge, FileStatus, ModuleStatus, Plugin, Section, Summary } from ".
 
 export { formatSummary } from "./change-summary.js";
 export { toDot } from "./dot.js";
+export { addClusterDragging } from "./drag.js";
 export { addSummaryPanel } from "./panel.js";
 export { globToRegExp, runPlugins } from "./plugin.js";
 export { renderHtml, renderSvg } from "./render.js";
