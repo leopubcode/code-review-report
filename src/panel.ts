@@ -10,7 +10,6 @@
 import type { Block, Cause, Change, ChangeDetail, ExtractedInterface, ModuleStatus, Section, Summary } from "./types.js";
 
 const MARKUP = `
-<nav id="sections-bar" hidden></nav>
 <aside id="summary-panel" hidden>
   <button type="button" class="close" aria-label="Close">×</button>
   <div class="content"></div>
@@ -105,16 +104,6 @@ const STYLE = `
   #summary-panel .after mark { background: #bfe5c2; }
   #summary-panel .members { margin-top: 4px; padding-left: 8px; }
   @media (max-width: 640px) { #summary-panel .compare { grid-template-columns: 1fr; } }
-  #sections-bar {
-    position: fixed; top: 16px; left: 16px; z-index: 9; display: flex; gap: 6px; flex-wrap: wrap; max-width: 40vw;
-    font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, sans-serif;
-  }
-  #sections-bar button {
-    padding: 4px 12px; border: 1px solid #bbb; border-radius: 999px; background: #fff; color: #222; cursor: pointer;
-    box-shadow: 0 1px 4px rgb(0 0 0 / 0.15);
-  }
-  #sections-bar button:hover { background: #f3f3f3; }
-  #sections-bar .count { margin-left: 6px; color: #666; font-weight: 600; }
   #summary-panel .section-file { margin-top: 6px; border: 1px solid #ddd; border-radius: 6px; padding: 6px 10px; }
   #summary-panel .section-file > summary { cursor: pointer; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; list-style: none; }
   #summary-panel .section-file > summary::-webkit-details-marker { display: none; }
@@ -155,7 +144,7 @@ function panelScript(): void {
   };
   const panel = document.getElementById("summary-panel")!;
   const content = panel.querySelector<HTMLElement>(".content")!;
-  const bar = document.getElementById("sections-bar")!;
+  const bar = document.getElementById("sections-bar");
   const summaries = readEmbedded<Record<string, Summary>>("depgraphsummaries:", {});
   const sections = readEmbedded<Section[]>("depgraphsections:", []);
 
@@ -421,14 +410,18 @@ function panelScript(): void {
     panel.scrollTop = 0;
   }
 
-  for (const section of sections) {
-    const button = el("button", "", section.label);
-    button.type = "button";
-    button.append(el("span", "count", section.error ? "!" : String(section.files.length)));
-    button.addEventListener("click", () => renderSection(section));
-    bar.append(button);
+  if (bar) {
+    for (const section of sections) {
+      const item = el("li");
+      const button = el("button", "", section.label);
+      button.type = "button";
+      button.append(el("span", "count", section.error ? "!" : String(section.files.length)));
+      button.addEventListener("click", () => renderSection(section));
+      item.append(button);
+      bar.append(item);
+    }
+    bar.parentElement!.hidden = sections.length === 0;
   }
-  bar.hidden = sections.length === 0;
 
   function hide(): void {
     panel.hidden = true;
@@ -444,7 +437,7 @@ function panelScript(): void {
   });
   document.addEventListener("click", (event) => {
     const target = event.target;
-    if (!(target instanceof Element) || panel.contains(target) || bar.contains(target)) return;
+    if (!(target instanceof Element) || panel.contains(target) || target.closest("#sidebar")) return;
     const title = target.closest(".node")?.querySelector("title");
     const summary = title && summaries[title.textContent ?? ""];
     if (summary) render(summary);

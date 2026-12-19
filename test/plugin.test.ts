@@ -1,6 +1,7 @@
 import { JSDOM } from "jsdom";
 import { TextDecoder } from "node:util";
 import { describe, expect, it } from "vitest";
+import { addSidebar } from "../src/sidebar.js";
 import { addSummaryPanel, buildReport, globToRegExp, toDot, type Plugin } from "../src/index.js";
 import { analyticsEvents, cleanArchitecture, envVariables, lineMatcher, logCalls, packageChanges, reactComponents, reactForms, sqlSchemaChanges, todos, trpcClient, trpcServer } from "../src/plugins/index.js";
 import { TSCONFIG, fixtureRepo } from "./helpers.js";
@@ -64,7 +65,7 @@ describe("plugins", () => {
   it("shows sections in the panel, revealing details per file", () => {
     const dir = fixtureRepo(BASE, HEAD, WORKING);
     const report = buildReport({ cwd: dir, plugins: [sqlSchemaChanges, consoleLog] });
-    const html = addSummaryPanel("<!doctype html><html><body><svg></svg></body></html>");
+    const html = addSummaryPanel(addSidebar("<!doctype html><html><body><svg></svg></body></html>"));
     const comment = `depgraphsummaries:${Buffer.from("{}").toString("base64")} depgraphsections:${Buffer.from(JSON.stringify(report.sections)).toString("base64")}`;
     const dom = new JSDOM(html.replace("<svg>", `<svg><!-- ${comment} -->`), {
       runScripts: "dangerously",

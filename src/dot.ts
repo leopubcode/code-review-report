@@ -18,20 +18,20 @@ const CHUNK_SIZE = 8192;
 type Attributes = Record<string, string | number>;
 
 const DIM = "#c8c8c8";
-const NODE_STYLES: Record<ModuleStatus, Attributes> = {
+export const NODE_STYLES: Record<ModuleStatus, Attributes> = {
   added: { fillcolor: "#ccffcc", color: "#2e7d32", penwidth: 2 },
   modified: { fillcolor: "#ffe0b2", color: "#ef6c00", penwidth: 2 },
   removed: { fillcolor: "#ffcdd2", color: "#c62828", penwidth: 2, style: '"filled,rounded,dashed"' },
   affected: { fillcolor: "#fff9c4", color: "#9e9d24" },
   unchanged: { fillcolor: "#f5f5f5", color: DIM, fontcolor: "#a0a0a0" },
 };
-const EDGE_STYLES: Record<EdgeKind, Attributes> = {
+export const EDGE_STYLES: Record<EdgeKind, Attributes> = {
   added: { color: "#2e7d32", penwidth: 2 },
   removed: { color: "#c62828", penwidth: 2, style: "dashed" },
   impacted: { color: "#555555" },
   unchanged: { color: DIM, arrowsize: 0.4 },
 };
-const TYPE_ONLY_EDGE: Attributes = { style: "dotted" };
+export const TYPE_ONLY_EDGE: Attributes = { style: "dotted" };
 const CHANGED = new Set<ModuleStatus>(["added", "modified", "removed"]);
 
 function attrs(obj: Attributes): string {
@@ -78,22 +78,7 @@ export function toDot({ status, edges, summaries, sections }: Report): string {
   for (const { from, to, kind, typeOnly } of [...edges].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))) {
     lines.push(`  ${JSON.stringify(from)} -> ${JSON.stringify(to)} [${attrs({ ...EDGE_STYLES[kind], ...(typeOnly ? TYPE_ONLY_EDGE : {}) })}]`);
   }
-  const legendEdges: [string, string, Attributes][] = [
-    ["code", "imports code", {}],
-    ["types", "imports types only", TYPE_ONLY_EDGE],
-  ];
-  lines.push(
-    "  subgraph cluster_legend {",
-    '    label="legend" style=rounded color="#dddddd" fontcolor="#888888"',
-    ...Object.entries(NODE_STYLES).map(([kind, style]) => `    "legend_${kind}" [label="${kind}" ${attrs(style)}]`),
-    ...legendEdges.flatMap(([key, label, style]) => [
-      `    "legend_${key}_from" [shape=point width=0.05 style=filled color="#555555" label=""]`,
-      `    "legend_${key}" [shape=plaintext style="" label="${label}"]`,
-      `    "legend_${key}_from" -> "legend_${key}" [${attrs({ ...EDGE_STYLES.impacted, ...style })}]`,
-    ]),
-    "  }",
-    "}",
-    "",
-  );
+  lines.push("}", "");
+
   return lines.join("\n");
 }
