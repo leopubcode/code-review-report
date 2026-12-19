@@ -1,7 +1,7 @@
-import path from "node:path";
 import ts from "typescript";
 import type { Block, Plugin } from "../types.js";
 import { calleeRegExp } from "./callee.js";
+import { SCRIPT_GLOBS, expressionText, lineOf, parseScript } from "./script.js";
 
 export type AnalyticsCall = string | { pattern: string; arg?: number };
 
@@ -31,7 +31,6 @@ interface EventChange {
   before?: Call;
 }
 
-const SCRIPT_GLOBS = ["**/*.ts", "**/*.tsx", "**/*.js", "**/*.jsx", "**/*.mjs", "**/*.cjs", "**/*.mts", "**/*.cts"];
 const collapse = (text: string) => text.replace(/\s+/g, " ").trim();
 
 // The event a call names: a string argument as it is; an object argument
@@ -53,20 +52,18 @@ function eventName(arg: ts.Expression | undefined, source: ts.SourceFile): strin
 
 function callsIn(text: string | undefined, file: string, matchers: { pattern: RegExp; arg: number }[]): Call[] {
   if (text === undefined) return [];
-  const extension = path.posix.extname(file);
-  const kind = { ".tsx": ts.ScriptKind.TSX, ".jsx": ts.ScriptKind.JSX, ".ts": ts.ScriptKind.TS, ".mts": ts.ScriptKind.TS, ".cts": ts.ScriptKind.TS }[extension] ?? ts.ScriptKind.JS;
-  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, kind);
+  const source = parseScript(text, file);
   const calls: Call[] = [];
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node)) {
-      const callee = node.expression.getText(source).replace(/\s+/g, "").replace(/\?\./g, ".").replace(/!/g, "");
+      const callee = expressionText(node.expression, source);
       const matcher = matchers.find(({ pattern }) => pattern.test(callee));
       if (matcher) {
         calls.push({
           callee,
           event: eventName(node.arguments[matcher.arg], source),
           code: collapse(node.getText(source)),
-          line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1,
+          line: lineOf(node, source),
         });
       }
     }

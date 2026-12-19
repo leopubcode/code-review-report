@@ -16,6 +16,7 @@ export { toDot } from "./dot.js";
 export { addSummaryPanel } from "./panel.js";
 export { globToRegExp, lineMatcher, runPlugins } from "./plugin.js";
 export { analyticsEvents, type AnalyticsCall, type AnalyticsEventsOptions } from "./plugins/analytics-events.js";
+export { envVariables, type EnvVariablesOptions } from "./plugins/env-variables.js";
 export { logCalls, type LogCallsOptions } from "./plugins/log-calls.js";
 export { packageChanges, type PackageChangesOptions } from "./plugins/package-changes.js";
 export { reactComponents } from "./plugins/react-components.js";

@@ -1,7 +1,7 @@
 import { JSDOM } from "jsdom";
 import { TextDecoder } from "node:util";
 import { describe, expect, it } from "vitest";
-import { addSummaryPanel, analyticsEvents, buildReport, globToRegExp, lineMatcher, logCalls, packageChanges, reactComponents, reactForms, sqlSchemaChanges, todos, toDot, type Plugin } from "../src/index.js";
+import { addSummaryPanel, analyticsEvents, buildReport, envVariables, globToRegExp, lineMatcher, logCalls, packageChanges, reactComponents, reactForms, sqlSchemaChanges, todos, toDot, type Plugin } from "../src/index.js";
 import { TSCONFIG, fixtureRepo } from "./helpers.js";
 
 const BASE = {
@@ -350,6 +350,53 @@ describe("plugins", () => {
       const dir = fixtureRepo({ "src/a.ts": "export {};\n" }, { "package.json": manifest({ name: "n", dependencies: { a: "1" } }) });
       const [section] = buildReport({ cwd: dir, plugins: [packageChanges()] }).sections;
       expect(section.files[0].finding.summary).toBe("dependencies: 1 added");
+    });
+  });
+
+  describe("envVariables", () => {
+    const dir = () =>
+      fixtureRepo(
+        {
+          "src/config.ts": "export const url = process.env.API_URL;\nexport const old = process.env.OLD_KEY;\nexport const k = process.env['KEPT'];\n",
+          "src/gone.ts": "export const g = Deno.env.get('GONE');\n",
+        },
+        {
+          "src/config.ts": [
+            "export const kept = process.env.KEPT;",
+            "export const url = process.env.API_URL;",
+            "export const again = process.env.API_URL;",
+            "export const { DB_HOST, DB_PORT: port, ...rest } = process.env;",
+            "export const vite = import.meta.env.VITE_FLAG;",
+            "export const dynamic = process.env[name];",
+            "export const quoted = process.env?.['QUOTED'];",
+            "export const own = getEnv('CUSTOM');",
+            "export const other = config.env.NOT_AN_ENV;",
+            "",
+          ].join("\n"),
+          "src/gone.ts": null,
+        },
+      );
+    const rows = (section: { files: { file: string; finding: { details: unknown[] } }[] }, file: string) =>
+      (section.files.find((f) => f.file === file)!.finding.details[0] as { rows: string[][] }).rows.map((r) => [r[0], r[1], r[3]]);
+
+    it("lists the variables a file starts or stops referencing", () => {
+      const [section] = buildReport({ cwd: dir(), plugins: [envVariables()] }).sections;
+      expect(section.label).toBe("Environment variables");
+      expect(section.files.map((f) => [f.file, f.finding.summary])).toEqual([["src/config.ts", "5 added, 1 removed"], ["src/gone.ts", "1 removed"]]);
+      expect(rows(section, "src/config.ts")).toEqual([
+        ["added", "DB_HOST", "4"],
+        ["added", "DB_PORT", "4"],
+        ["added", "VITE_FLAG", "5"],
+        ["added", "(dynamic) name", "6"],
+        ["added", "QUOTED", "7"],
+        ["removed", "OLD_KEY", "2"],
+      ]);
+      expect(rows(section, "src/gone.ts")).toEqual([["removed", "GONE", "1"]]);
+    });
+
+    it("takes custom objects and functions", () => {
+      const [section] = buildReport({ cwd: dir(), plugins: [envVariables({ objects: ["*.env"], functions: ["getEnv"], include: ["src/config.ts"] })] }).sections;
+      expect(rows(section, "src/config.ts").map((r) => r[1])).toEqual(["DB_HOST", "DB_PORT", "VITE_FLAG", "(dynamic) name", "QUOTED", "CUSTOM", "NOT_AN_ENV", "OLD_KEY"]);
     });
   });
 });
