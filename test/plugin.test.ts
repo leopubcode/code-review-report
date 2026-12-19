@@ -1,7 +1,7 @@
 import { JSDOM } from "jsdom";
 import { TextDecoder } from "node:util";
 import { describe, expect, it } from "vitest";
-import { addSummaryPanel, buildReport, globToRegExp, lineMatcher, sqlSchemaChanges, toDot, type Plugin } from "../src/index.js";
+import { addSummaryPanel, buildReport, globToRegExp, lineMatcher, reactComponents, sqlSchemaChanges, toDot, type Plugin } from "../src/index.js";
 import { TSCONFIG, fixtureRepo } from "./helpers.js";
 
 const BASE = {
@@ -86,5 +86,32 @@ describe("plugins", () => {
     const dir = fixtureRepo(BASE, HEAD);
     expect(toDot(buildReport({ cwd: dir }))).not.toContain("depgraphsections");
     expect(toDot(buildReport({ cwd: dir, plugins: [consoleLog] }))).toContain("depgraphsections");
+  });
+
+  it("lists added, removed and modified React components", () => {
+    const dir = fixtureRepo(
+      {
+        "src/ui.tsx":
+          "export function Button() { return <button>ok</button>; }\n" +
+          "export const Card = memo(() => <div>card</div>);\n" +
+          "export class Old extends React.Component { render() { return null; } }\n" +
+          "export function helper() { return 1; }\n" +
+          "export function Same() { return <i />; }\n",
+      },
+      {
+        "src/ui.tsx":
+          "// comment\nexport function Button() { return <button>changed</button>; }\n" +
+          "export const Card = memo(() => <div>card</div>);\n" +
+          "export const Fresh = () => <>hi</>;\n" +
+          "export function helper() { return 2; }\n" +
+          "export function Same() {\n  return <i />;\n}\n",
+      },
+    );
+    const [section] = buildReport({ cwd: dir, plugins: [reactComponents] }).sections;
+    expect(section.files.map((f) => f.file)).toEqual(["src/ui.tsx"]);
+    const { summary, details } = section.files[0].finding;
+    expect(summary).toBe("1 added, 1 modified, 1 removed");
+    expect(details[0]).toEqual({ type: "table", columns: ["Component", "Status"], rows: [["Button", "modified"], ["Fresh", "added"], ["Old", "removed"]] });
+    expect(details[1]).toMatchObject({ type: "collapsible", title: "Button", blocks: [{ type: "compare" }] });
   });
 });

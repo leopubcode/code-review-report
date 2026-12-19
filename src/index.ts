@@ -15,6 +15,7 @@ export { formatSummary } from "./change-summary.js";
 export { toDot } from "./dot.js";
 export { addSummaryPanel } from "./panel.js";
 export { globToRegExp, lineMatcher, runPlugins } from "./plugin.js";
+export { reactComponents } from "./plugins/react-components.js";
 export { sqlSchemaChanges } from "./plugins/sql-schema.js";
 export { renderHtml, renderSvg } from "./render.js";
 export type * from "./types.js";
