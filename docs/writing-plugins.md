@@ -1,0 +1,130 @@
+# Writing plugins
+
+A plugin adds a section to the HTML report: a button at the top left with a count, a list of the changed files the plugin found something in, and details for each file when it's opened. This page is for whoever writes one, human or agent.
+
+## Built-in plugins
+
+These are exported from `code-review-report`; to use them from the command line, re-export them from a plugin module (see below).
+
+| Export | Reports |
+| --- | --- |
+| `lineMatcher({ id, label, pattern, include?, sides? })` | Files with added or removed lines (`sides`: `"added"`, `"removed"`; default both) matching a regular expression, e.g. `console.log`, a tracing call or a metric |
+| `sqlSchemaChanges` | Schema statements (create, drop, alter, truncate) in changed `.sql` files; drops are badged as destructive |
+| `reactComponents` | React components of changed `.tsx` and `.jsx` files, added, removed or modified |
+| `reactForms({ formComponents? })` | The same for components that are forms: those rendering a `<form>` element or one of the `formComponents` (file paths or module specifiers), and the ones defined in those files |
+
+```js
+// review-plugins.mjs
+import { lineMatcher, reactForms, sqlSchemaChanges } from "code-review-report";
+
+export default [
+  sqlSchemaChanges,
+  reactForms({ formComponents: ["src/ui/Form.tsx"] }),
+  lineMatcher({ id: "console", label: "console.log", pattern: /console\.log/, include: ["src/**"] }),
+];
+```
+
+## Using plugins from code
+
+Pass them to `buildReport` or `generateReport`; each plugin's result is in `report.sections`:
+
+```ts
+import { buildReport, generateReport, sqlSchemaChanges } from "code-review-report";
+
+const html = generateReport({ plugins: [sqlSchemaChanges] });
+const { sections } = buildReport({ plugins: [sqlSchemaChanges] });
+```
+
+## The contract
+
+A plugin is a plain object (the types are in [`src/types.ts`](../src/types.ts)):
+
+```ts
+interface Plugin {
+  id: string;            // unique, e.g. "sql-schema"
+  label: string;         // the button and panel title, e.g. "DB schema changes"
+  include?: string[];    // globs relative to the project; default: every changed file
+  analyze(file: FileChange): Finding | undefined;
+}
+```
+
+- `analyze` is called once for each changed file that matches `include`. Without `include`, that's every changed file in the repository, not only the source directories. Set `include` whenever the plugin only makes sense for some files, so it isn't called on the rest.
+- Return `undefined` when the file has nothing to report. Only files with a finding are listed.
+- `analyze` is synchronous and must not touch the file system or network. It gets everything it needs in `file`. If it throws, the section shows the error and the rest of the report is unaffected.
+
+### Input: `FileChange`
+
+| Field | Meaning |
+| --- | --- |
+| `path` | Path relative to the project, with `/` separators |
+| `status` | `"added"`, `"removed"` or `"modified"` |
+| `before` | Text at the merge base; missing for an added file |
+| `after` | Text in the working tree; missing for a removed file |
+| `hunks` | `{ removed: Line[], added: Line[] }[]`, with `Line = { number, text }`. Removed line numbers refer to `before`, added ones to `after`. |
+
+Binary files have no `before`, `after` or `hunks`. For line-level checks, use `hunks`, so that only changed lines are looked at. For structural checks (parsing, comparing declarations), compare `before` and `after`.
+
+### Output: `Finding`
+
+```ts
+interface Finding {
+  summary: string;                                          // one line shown in the file list
+  badge?: { text: string; tone?: "info" | "warn" | "danger" };
+  details: Block[];                                         // shown when the file is opened
+}
+```
+
+Return data only, never HTML or script. The panel renders these blocks, so every plugin looks the same:
+
+| Block | Fields |
+| --- | --- |
+| `text` | `text` |
+| `code` | `text` |
+| `list` | `items: string[]` |
+| `keyValue` | `items: { key, value }[]` |
+| `table` | `columns: string[]`, `rows: string[][]` |
+| `compare` | `before?`, `after?`: two columns with the differing part highlighted |
+| `collapsible` | `title`, `blocks: Block[]`, `open?` |
+
+## A brief example
+
+```js
+// review-plugins.mjs
+export default {
+  id: "todos",
+  label: "New TODOs",
+  include: ["src/**"],
+  analyze({ hunks }) {
+    const rows = hunks
+      .flatMap((hunk) => hunk.added)
+      .filter((line) => /\bTODO\b/.test(line.text))
+      .map((line) => [String(line.number), line.text.trim()]);
+    if (rows.length === 0) return undefined;
+    return {
+      summary: `${rows.length} added`,
+      badge: { text: "todo", tone: "warn" },
+      details: [{ type: "table", columns: ["Line", "Code"], rows }],
+    };
+  },
+};
+```
+
+```sh
+npx code-review-report --plugin ./review-plugins.mjs -o review.html
+```
+
+The module's default export is a plugin or an array of plugins. A plugin that takes options is a function returning a plugin, which the module calls in its default export: `export default reactForms({ formComponents: [...] })`.
+
+Plugins that ship with this package are imported from `code-review-report`, so a plugin module can re-export or combine them. To look for a simple pattern in changed lines, such as `console.log` or a tracing call, there's no need for a new plugin: `lineMatcher({ id, label, pattern, include? })` makes one.
+
+## Examples in this repository
+
+- [`src/plugin.ts`](../src/plugin.ts): `lineMatcher`, a plugin for a pattern in added or removed lines, and how plugins are run.
+- [`src/plugins/sql-schema.ts`](../src/plugins/sql-schema.ts): schema changes in `.sql` files, with a badge for destructive ones.
+- [`src/plugins/react-components.ts`](../src/plugins/react-components.ts): React components added, removed or modified, with before/after code; it parses `before` and `after` with TypeScript.
+- [`src/plugins/react-forms.ts`](../src/plugins/react-forms.ts): React forms, a plugin with options (a function returning a plugin).
+- [`src/plugins/react.ts`](../src/plugins/react.ts): the component detection those two share.
+
+## Testing
+
+Plugins are tested against a real git repository built in a temporary directory; see [`test/plugin.test.ts`](../test/plugin.test.ts) and `fixtureRepo` in [`test/helpers.ts`](../test/helpers.ts). `buildReport({ cwd, plugins: [plugin] }).sections` has each plugin's result. To check how it looks in the page, run the CLI with `--plugin` on a branch that changes the files.

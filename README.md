@@ -53,38 +53,13 @@ const report = buildReport({ base: "main" });
 
 ## Plugins
 
-Plugins add sections to the HTML page, for the changes you care about: database schema changes, `console.log` lines, tracing or metrics calls, API calls, permission changes. Each one gets a button at the top left, with the number of files it found something in. Clicking it lists those files, and opening a file shows the details the plugin reported.
-
-A plugin is a module whose default export is a plugin or an array of them:
-
-```js
-// schema.mjs
-export default {
-  id: "sql-schema",
-  label: "DB schema changes",
-  // Optional globs. Without them, the plugin sees every changed file in the repository.
-  include: ["migrations/**", "**/*.sql"],
-  // Called for each changed file; return undefined if there's nothing to report.
-  analyze({ path, status, before, after, hunks }) {
-    if (!/create table/i.test(after ?? "")) return undefined;
-    return {
-      summary: "creates a table",
-      badge: { text: "new table", tone: "info" }, // optional; tone: info | warn | danger
-      details: [{ type: "code", text: after }],
-    };
-  },
-};
-```
+Plugins add sections to the HTML page for the changes you care about, such as database schema changes, `console.log` lines or React forms: a button at the top left lists the files with findings and opens the details for each. Some are built in, and you can write your own:
 
 ```sh
-npx code-review-report --plugin ./schema.mjs -o review.html
+npx code-review-report --plugin ./review-plugins.mjs -o review.html
 ```
 
-`before` and `after` are the file's text at the merge base and in the working tree (missing on the side where the file doesn't exist), and `hunks` lists the removed and added lines with their line numbers. A plugin that throws shows its error in its section.
-
-The details are made of generic blocks, so the page looks the same for every plugin: `text`, `code`, `list`, `keyValue`, `table` (`columns`, `rows`), `compare` (`before`, `after`) and `collapsible` (`title`, `blocks`).
-
-From code, pass `plugins` to `buildReport`. Two helpers are exported: `lineMatcher({ id, label, pattern, include?, sides? })` reports files with added or removed lines matching a regular expression, `sqlSchemaChanges` reports schema statements in `.sql` files, and `reactComponents` lists the React components of changed `.tsx` and `.jsx` files as added, removed or modified. `reactForms({ formComponents })` does the same for the components that are forms: those rendering a `<form>` element or one of the `formComponents` (file paths or module specifiers), and the ones defined in those files.
+See [docs/writing-plugins.md](docs/writing-plugins.md) for the built-in plugins, how to write one and how to use plugins from code.
 
 ## How it works
 
