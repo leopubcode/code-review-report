@@ -43,12 +43,22 @@ const SHORTCUTS = [
   ["Click", "show what changed in a module"],
   ["Right-click", "pin the highlight"],
   ["Esc", "clear the highlight and close the panel"],
+  ["Ctrl/⌘ + scroll", "zoom at the cursor (or pinch)"],
+  ["+ / −", "zoom in / out"],
+  ["0", "fit the whole diagram in the window"],
 ];
 
 const MARKUP = `
 <nav id="sidebar" aria-label="Sidebar">
   <button type="button" class="toggle" aria-label="Toggle sidebar" aria-expanded="true">«</button>
   <div class="body">
+    <h2>View</h2>
+    <div class="zoom" role="group" aria-label="Zoom">
+      <button type="button" data-zoom="out" aria-label="Zoom out" title="Zoom out (-)">−</button>
+      <span class="level" aria-live="polite">100%</span>
+      <button type="button" data-zoom="in" aria-label="Zoom in" title="Zoom in (+)">+</button>
+      <button type="button" data-zoom="fit" title="Fit the whole diagram in the window (0)">Fit</button>
+    </div>
     <div id="plugins" hidden>
       <h2>Plugins</h2>
       <ul id="sections-bar"></ul>
@@ -90,7 +100,7 @@ const STYLE = `
     min-width: 20px; padding: 0 6px; border-radius: 999px; background: #e4e4e4; color: #444;
     font-size: 11px; font-weight: 600; text-align: center;
   }
-  body > svg { display: block; width: 100%; height: 100vh; overflow: visible; }
+  body > svg { display: block; overflow: visible; }
   #button_help, #hints { display: none !important; }
   #sidebar .shortcuts summary {
     margin-bottom: 6px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;
@@ -104,6 +114,13 @@ const STYLE = `
     display: inline-block; margin-right: 6px; padding: 0 6px; border: 1px solid #ccc; border-radius: 4px;
     background: #fff; font: 600 11px ui-monospace, Menlo, monospace;
   }
+  #sidebar .zoom { display: flex; align-items: center; gap: 4px; margin-bottom: 16px; }
+  #sidebar .zoom button {
+    min-width: 28px; padding: 2px 8px; border: 1px solid #ccc; border-radius: 6px; background: #fff; color: inherit;
+    font: inherit; cursor: pointer;
+  }
+  #sidebar .zoom button:hover { background: #eee; }
+  #sidebar .zoom .level { min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; color: #555; }
   #sidebar ul { list-style: none; margin: 0 0 16px; padding: 0; }
   #sidebar li { display: flex; align-items: center; gap: 10px; padding: 3px 0; }
   #sidebar .swatch { width: 22px; height: 14px; flex: none; box-sizing: border-box; border-radius: 4px; }
@@ -111,14 +128,65 @@ const STYLE = `
   @media print { #sidebar { display: none; } body { margin-left: 0; } }`;
 
 const SCRIPT = `
-  // Graphviz gives its SVG a fixed size, which would leave the rest of the
-  // window empty: let it fill the window (scaling to fit), but never shrink
-  // below its natural size, so large graphs scroll instead.
+  // Zoom. Graphviz gives its SVG a fixed size; here it's resized by a scale
+  // relative to that natural size. It starts fitted, so the whole diagram is
+  // on one screen, and stays fitted when the window or sidebar changes until
+  // the user zooms by hand. Zooming keeps the point under the cursor (or the
+  // middle of the window) in place.
   const svg = document.querySelector("body > svg");
+  const level = document.querySelector("#sidebar .zoom .level");
+  const MIN_SCALE = 0.05, MAX_SCALE = 4, STEP = 1.25, MARGIN = 16;
+  let scale = 1, fitted = true;
+  const px = (value) => parseFloat(value) * (/pt$/.test(value) ? 4 / 3 : 1);
+  const natural = svg && { width: px(svg.getAttribute("width")), height: px(svg.getAttribute("height")) };
+
+  function fitScale() {
+    const width = document.body.clientWidth, height = window.innerHeight - MARGIN;
+    if (!(width > 0 && height > 0)) return 1;
+    return Math.min(2, width / natural.width, height / natural.height);
+  }
+  function apply(next) {
+    scale = Math.min(MAX_SCALE, Math.max(Math.min(MIN_SCALE, fitScale()), next));
+    svg.style.width = natural.width * scale + "px";
+    svg.style.height = natural.height * scale + "px";
+    level.textContent = Math.round(scale * 100) + "%";
+  }
+  function fit() {
+    fitted = true;
+    apply(fitScale());
+  }
+  function zoomTo(next, x, y) {
+    const before = svg.getBoundingClientRect();
+    fitted = false;
+    apply(next);
+    const after = svg.getBoundingClientRect();
+    if (!before.width || !after.width) return;
+    const cx = x ?? window.innerWidth / 2, cy = y ?? window.innerHeight / 2;
+    window.scrollBy(
+      after.left + ((cx - before.left) / before.width) * after.width - cx,
+      after.top + ((cy - before.top) / before.height) * after.height - cy,
+    );
+  }
   if (svg) {
-    const px = (value) => parseFloat(value) * (/pt$/.test(value) ? 4 / 3 : 1);
-    svg.style.minWidth = px(svg.getAttribute("width")) + "px";
-    svg.style.minHeight = px(svg.getAttribute("height")) + "px";
+    fit();
+    window.addEventListener("resize", () => fitted && fit());
+    document.querySelector("#sidebar .zoom").addEventListener("click", (event) => {
+      const action = event.target.closest("[data-zoom]")?.dataset.zoom;
+      if (action === "fit") fit();
+      else if (action) zoomTo(action === "in" ? scale * STEP : scale / STEP);
+    });
+    // Ctrl/⌘ + scroll, which is also how a trackpad pinch arrives.
+    window.addEventListener("wheel", (event) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      zoomTo(scale * Math.exp(-event.deltaY * 0.01), event.clientX, event.clientY);
+    }, { passive: false });
+    document.addEventListener("keydown", (event) => {
+      if (event.ctrlKey || event.metaKey || event.altKey || /^(INPUT|TEXTAREA)$/.test(event.target.tagName)) return;
+      if (event.key === "+" || event.key === "=") zoomTo(scale * STEP);
+      else if (event.key === "-") zoomTo(scale / STEP);
+      else if (event.key === "0") fit();
+    });
   }
   const sidebar = document.getElementById("sidebar");
   const toggle = sidebar.querySelector(".toggle");
@@ -126,6 +194,8 @@ const SCRIPT = `
     const collapsed = document.body.classList.toggle("sidebar-collapsed");
     toggle.textContent = collapsed ? "»" : "«";
     toggle.setAttribute("aria-expanded", String(!collapsed));
+    // The page's margin animates; refit once it has settled.
+    if (svg) setTimeout(() => fitted && fit(), 200);
   });`;
 
 // Adds the legend sidebar to an HTML page.

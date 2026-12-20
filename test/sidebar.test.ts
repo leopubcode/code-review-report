@@ -20,11 +20,23 @@ describe("addSidebar", () => {
     expect(html).toContain("#button_help, #hints { display: none !important; }");
   });
 
-  it("sizes the graph to fill the window, within its natural size", () => {
+  it("zooms the graph relative to its natural size", () => {
     const dom = new JSDOM(addSidebar('<html><body><svg width="75pt" height="30px"></svg></body></html>'), { runScripts: "dangerously" });
-    const svg = dom.window.document.querySelector("svg")!;
-    expect([svg.style.minWidth, svg.style.minHeight]).toEqual(["100px", "30px"]);
-    expect(html).toContain("body > svg { display: block; width: 100%; height: 100vh;");
+    const { document } = dom.window;
+    const svg = document.querySelector("svg")!;
+    const level = document.querySelector(".zoom .level")!;
+    const click = (zoom: string) => document.querySelector<HTMLElement>(`[data-zoom="${zoom}"]`)!.click();
+    // jsdom has no layout, so the fit falls back to the natural size.
+    expect([svg.style.width, svg.style.height, level.textContent]).toEqual(["100px", "30px", "100%"]);
+    click("in");
+    expect([svg.style.width, svg.style.height, level.textContent]).toEqual(["125px", "37.5px", "125%"]);
+    click("out");
+    click("out");
+    expect(svg.style.width).toBe("80px");
+    click("fit");
+    expect(svg.style.width).toBe("100px");
+    dom.window.document.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "+" }));
+    expect(level.textContent).toBe("125%");
   });
 
   it("rejects a page without a body", () => {
