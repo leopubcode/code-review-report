@@ -39,6 +39,34 @@ describe("addSidebar", () => {
     expect(level.textContent).toBe("125%");
   });
 
+  it("pans by dragging the background, not nodes, unless Space is held", () => {
+    const dom = new JSDOM(
+      addSidebar('<html><body><svg width="75pt" height="30px"><g class="graph"><polygon></polygon></g><g class="node"><ellipse></ellipse></g></svg></body></html>'),
+      { runScripts: "dangerously" },
+    );
+    const { document } = dom.window;
+    const scrolls: number[][] = [];
+    dom.window.scrollBy = ((x: number, y: number) => scrolls.push([x, y])) as never;
+    const fire = (target: EventTarget, type: string, init: MouseEventInit) =>
+      target.dispatchEvent(new dom.window.MouseEvent(type, { bubbles: true, cancelable: true, ...init }));
+    const drag = (target: Element, init: MouseEventInit = {}) => {
+      scrolls.length = 0;
+      fire(target, "pointerdown", { clientX: 100, clientY: 100, ...init });
+      fire(dom.window, "pointermove", { clientX: 90, clientY: 130 });
+      fire(dom.window, "pointerup", {});
+      return [...scrolls];
+    };
+    const background = document.querySelector("polygon")!;
+    const node = document.querySelector("ellipse")!;
+    expect(drag(background)).toEqual([[10, -30]]);
+    expect(drag(node)).toEqual([]);
+    expect(drag(node, { button: 1 })).toEqual([[10, -30]]);
+    document.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: " " }));
+    expect(drag(node)).toEqual([[10, -30]]);
+    document.dispatchEvent(new dom.window.KeyboardEvent("keyup", { key: " " }));
+    expect(drag(node)).toEqual([]);
+  });
+
   it("rejects a page without a body", () => {
     expect(() => addSidebar("<html></html>")).toThrow();
   });

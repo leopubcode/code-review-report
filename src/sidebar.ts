@@ -43,6 +43,7 @@ const SHORTCUTS = [
   ["Click", "show what changed in a module"],
   ["Right-click", "pin the highlight"],
   ["Esc", "clear the highlight and close the panel"],
+  ["Drag", "pan: on the background, with the middle button, or anywhere with Space held"],
   ["Ctrl/⌘ + scroll", "zoom at the cursor (or pinch)"],
   ["+ / −", "zoom in / out"],
   ["0", "fit the whole diagram in the window"],
@@ -101,6 +102,9 @@ const STYLE = `
     font-size: 11px; font-weight: 600; text-align: center;
   }
   body > svg { display: block; overflow: visible; }
+  body > svg g.graph > polygon { cursor: grab; }
+  body.pan-ready, body.pan-ready * { cursor: grab !important; }
+  body.panning, body.panning * { cursor: grabbing !important; user-select: none; }
   #button_help, #hints { display: none !important; }
   #sidebar .shortcuts summary {
     margin-bottom: 6px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;
@@ -187,6 +191,53 @@ const SCRIPT = `
       else if (event.key === "-") zoomTo(scale / STEP);
       else if (event.key === "0") fit();
     });
+    // Pan by dragging the background, or anywhere with the middle button or
+    // with Space held (which takes priority over dragging a container).
+    let space = false, panning = null, moved = false;
+    const ignoresPan = (target) => target.closest("#sidebar, #summary-panel, .node, .edge, .cluster, a, button, details, input, textarea");
+    window.addEventListener("pointerdown", (event) => {
+      const target = event.target;
+      const grabbed = event.button === 1 || (event.button === 0 && (space || !ignoresPan(target)));
+      if (!grabbed || (event.button !== 1 && target.closest("#sidebar, #summary-panel"))) return;
+      event.preventDefault();
+      event.stopPropagation();
+      panning = { x: event.clientX, y: event.clientY };
+      moved = false;
+      document.body.classList.add("panning");
+    }, true);
+    window.addEventListener("pointermove", (event) => {
+      if (!panning) return;
+      const dx = event.clientX - panning.x, dy = event.clientY - panning.y;
+      if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
+      window.scrollBy(-dx, -dy);
+      panning = { x: event.clientX, y: event.clientY };
+    });
+    const stopPanning = () => {
+      panning = null;
+      document.body.classList.remove("panning");
+    };
+    window.addEventListener("pointerup", stopPanning);
+    window.addEventListener("pointercancel", stopPanning);
+    // The click ending a pan mustn't also select or dismiss anything.
+    window.addEventListener("click", (event) => {
+      if (!moved) return;
+      moved = false;
+      event.stopPropagation();
+    }, true);
+    // A middle click would otherwise start the browser's own autoscroll.
+    window.addEventListener("mousedown", (event) => event.button === 1 && event.preventDefault());
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== " " || /^(INPUT|TEXTAREA|BUTTON|SUMMARY)$/.test(event.target.tagName)) return;
+      event.preventDefault();
+      space = true;
+      document.body.classList.add("pan-ready");
+    });
+    const release = () => {
+      space = false;
+      document.body.classList.remove("pan-ready");
+    };
+    document.addEventListener("keyup", (event) => event.key === " " && release());
+    window.addEventListener("blur", release);
   }
   const sidebar = document.getElementById("sidebar");
   const toggle = sidebar.querySelector(".toggle");
