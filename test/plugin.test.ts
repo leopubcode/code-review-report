@@ -75,8 +75,8 @@ describe("plugins", () => {
     });
     const { document } = dom.window;
     const buttons = [...document.querySelectorAll<HTMLButtonElement>("#sections-bar button")];
-    expect(buttons.map((b) => b.textContent)).toEqual(["DB schema changes1", "console.log3"]);
-    buttons[0].click();
+    expect(buttons.map((b) => b.textContent)).toEqual(["console.log3", "DB schema changes1"]);
+    buttons[1].click();
     const panel = document.getElementById("summary-panel")!;
     expect(panel.hidden).toBe(false);
     expect([...panel.querySelectorAll(".section-file > summary code")].map((e) => e.textContent)).toEqual(["migrations/002.sql"]);

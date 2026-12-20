@@ -1,8 +1,11 @@
 // The sidebar added to the HTML page, beside the diagram: the plugins' sections
 // as a list (the panel script fills #sections-bar, one row per plugin with its
-// count) and a legend of what the node colours and edge styles mean. The
-// legend's colours come from the same tables toDot uses. Add it before the
-// summary panel, whose script looks for the list.
+// count), a legend of what the node colours and edge styles mean, and the
+// page's shortcuts, collapsed until clicked. The legend's colours come from
+// the same tables toDot uses. The shortcuts replace dependency-cruiser's help
+// button and hints box, which stay in the page (its script wires them up) but
+// are hidden. Add the sidebar before the summary panel, whose script looks
+// for the plugin list.
 
 import { EDGE_STYLES, NODE_STYLES, TYPE_ONLY_EDGE } from "./dot.js";
 import type { ModuleStatus } from "./types.js";
@@ -35,6 +38,13 @@ function edgeItem([, label, s]: (typeof EDGES)[number]): string {
   return `<li><span class="line" style="border-top:${s.penwidth ?? 1}px ${style} ${css(s.color, "#555")}"></span>${label}</li>`;
 }
 
+const SHORTCUTS = [
+  ["Hover", "highlight a module's edges"],
+  ["Click", "show what changed in a module"],
+  ["Right-click", "pin the highlight"],
+  ["Esc", "clear the highlight and close the panel"],
+];
+
 const MARKUP = `
 <nav id="sidebar" aria-label="Sidebar">
   <button type="button" class="toggle" aria-label="Toggle sidebar" aria-expanded="true">«</button>
@@ -48,6 +58,10 @@ const MARKUP = `
     <ul>${(Object.keys(NODE_STYLES) as ModuleStatus[]).map(nodeItem).join("")}</ul>
     <h3>Imports</h3>
     <ul>${EDGES.map(edgeItem).join("")}</ul>
+    <details class="shortcuts">
+      <summary>Shortcuts</summary>
+      <ul>${SHORTCUTS.map(([key, what]) => `<li><kbd>${key}</kbd>${what}</li>`).join("")}</ul>
+    </details>
   </div>
 </nav>`;
 
@@ -70,9 +84,25 @@ const STYLE = `
     border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
   }
   #sidebar #sections-bar button:hover { background: #eee; }
+  #sidebar #sections-bar button.none { color: #aaa; }
+  #sidebar #sections-bar button.none .count { background: #f0f0f0; color: #aaa; }
   #sidebar #sections-bar .count {
     min-width: 20px; padding: 0 6px; border-radius: 999px; background: #e4e4e4; color: #444;
     font-size: 11px; font-weight: 600; text-align: center;
+  }
+  body > svg { display: block; width: 100%; height: 100vh; overflow: visible; }
+  #button_help, #hints { display: none !important; }
+  #sidebar .shortcuts summary {
+    margin-bottom: 6px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;
+    color: #777; cursor: pointer; list-style: none;
+  }
+  #sidebar .shortcuts summary::-webkit-details-marker { display: none; }
+  #sidebar .shortcuts summary::before { content: "▸ "; }
+  #sidebar .shortcuts[open] summary::before { content: "▾ "; }
+  #sidebar .shortcuts li { display: block; }
+  #sidebar kbd {
+    display: inline-block; margin-right: 6px; padding: 0 6px; border: 1px solid #ccc; border-radius: 4px;
+    background: #fff; font: 600 11px ui-monospace, Menlo, monospace;
   }
   #sidebar ul { list-style: none; margin: 0 0 16px; padding: 0; }
   #sidebar li { display: flex; align-items: center; gap: 10px; padding: 3px 0; }
@@ -81,6 +111,15 @@ const STYLE = `
   @media print { #sidebar { display: none; } body { margin-left: 0; } }`;
 
 const SCRIPT = `
+  // Graphviz gives its SVG a fixed size, which would leave the rest of the
+  // window empty: let it fill the window (scaling to fit), but never shrink
+  // below its natural size, so large graphs scroll instead.
+  const svg = document.querySelector("body > svg");
+  if (svg) {
+    const px = (value) => parseFloat(value) * (/pt$/.test(value) ? 4 / 3 : 1);
+    svg.style.minWidth = px(svg.getAttribute("width")) + "px";
+    svg.style.minHeight = px(svg.getAttribute("height")) + "px";
+  }
   const sidebar = document.getElementById("sidebar");
   const toggle = sidebar.querySelector(".toggle");
   toggle.addEventListener("click", () => {

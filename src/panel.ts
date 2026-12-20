@@ -411,9 +411,12 @@ function panelScript(): void {
   }
 
   if (bar) {
-    for (const section of sections) {
+    // Most matches first (failed plugins, which need attention, before all),
+    // with plugins that found nothing greyed out.
+    const rank = (section: Section) => (section.error ? Infinity : section.files.length);
+    for (const section of [...sections].sort((a, b) => rank(b) - rank(a))) {
       const item = el("li");
-      const button = el("button", "", section.label);
+      const button = el("button", section.files.length || section.error ? "" : "none", section.label);
       button.type = "button";
       button.append(el("span", "count", section.error ? "!" : String(section.files.length)));
       button.addEventListener("click", () => renderSection(section));
