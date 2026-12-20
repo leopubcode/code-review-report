@@ -57,11 +57,18 @@ Source directories default to `src`. They're relative to the current directory, 
 
 ```ts
 import { buildReport, generateReport, toDot } from "code-review-report";
+import { logCalls, sqlSchemaChanges } from "code-review-report/plugins";
 
-const html = generateReport({ base: "main", sources: ["src"], format: "html" });
+const html = generateReport({
+  base: "main",
+  sources: ["src"],
+  format: "html",
+  plugins: [sqlSchemaChanges, logCalls()],
+});
 
-// Or work with the data: module statuses, edges and per-module summaries.
-const report = buildReport({ base: "main" });
+// Or work with the data: module statuses, edges, per-module summaries and
+// one section per plugin.
+const report = buildReport({ base: "main", plugins: [sqlSchemaChanges] });
 ```
 
 ## Plugins
