@@ -1,5 +1,7 @@
 # code-review-report
 
+![Demo](assets/demo.png)
+
 An interactive dependency graph of what a branch changed, for reviewing it.
 
 - The graph compares where the branch started from `main` with the working tree.
