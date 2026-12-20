@@ -11,26 +11,56 @@ import type { Block, Cause, Change, ChangeDetail, ExtractedInterface, ModuleStat
 
 const MARKUP = `
 <aside id="summary-panel" hidden>
-  <button type="button" class="close" aria-label="Close">×</button>
-  <div class="content"></div>
+  <div class="resize-handle" role="separator" aria-orientation="horizontal" aria-label="Resize panel" tabindex="0" title="Drag to resize, double-click to reset"></div>
+  <div class="scroller">
+    <button type="button" class="close" aria-label="Close">×</button>
+    <div class="content"></div>
+  </div>
 </aside>`;
 
+// The panel is docked to the bottom of the window, beside the sidebar, so the
+// diagram stays usable above it; the page gets matching room at the bottom
+// while it's open, and the scrollbar's space is always reserved so the page
+// doesn't shift sideways when that room makes it scrollable.
 const STYLE = `
+  html { scrollbar-gutter: stable; }
+  body { --panel-size: max(40vh, 120px); --panel-height: min(var(--panel-size), 80vh); }
+  body.panel-open { padding-bottom: var(--panel-height); }
   #summary-panel {
     --added: #2e7d32; --added-bg: #edf7ee;
     --removed: #c62828; --removed-bg: #fdecec;
     --modified: #e65100; --modified-bg: #fff4e5;
     --affected: #9e9d24; --unchanged: #888;
-    position: fixed; top: 16px; right: 16px; z-index: 10;
-    width: min(960px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto;
-    box-sizing: border-box; padding: 16px; border: 1px solid #ddd; border-radius: 10px;
-    background: #fff; color: #222; box-shadow: 0 6px 24px rgb(0 0 0 / 0.18);
+    position: fixed; left: var(--sidebar-edge, 0px); right: 0; bottom: 0; z-index: 10;
+    height: var(--panel-height); display: flex; flex-direction: column; overflow: hidden; transition: left 0.15s;
+    box-sizing: border-box;
+    background: #fff; color: #222; box-shadow: 0 -4px 16px rgb(0 0 0 / 0.12);
     font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, sans-serif;
   }
-  #summary-panel .close {
-    position: absolute; top: 8px; right: 10px; border: 0; background: none; font-size: 20px; cursor: pointer; color: #666;
+  /* Without this, the display above would override the hidden attribute. */
+  #summary-panel[hidden] { display: none; }
+  /* The panel is a frame holding the handle, which is its top edge, and below it the part that scrolls. The
+     handle draws the border itself, so the highlight lands exactly on the edge, and a small grip shows it
+     can be dragged. */
+  #summary-panel .resize-handle {
+    position: relative; flex: none; box-sizing: border-box; height: 12px; border-top: 1px solid #ccc; background: #fff;
+    cursor: ns-resize; touch-action: none;
   }
-  #summary-panel header { display: flex; align-items: center; gap: 8px; margin: 0 24px 10px 0; flex-wrap: wrap; }
+  #summary-panel .resize-handle::before {
+    content: ""; position: absolute; top: 3px; left: 50%; width: 36px; height: 4px; margin-left: -18px;
+    border-radius: 2px; background: #c4c4c4;
+  }
+  #summary-panel .resize-handle:hover, #summary-panel .resize-handle:focus-visible, body.resizing-panel #summary-panel .resize-handle {
+    border-top: 2px solid #4a90d9; outline: none;
+  }
+  #summary-panel .resize-handle:hover::before, #summary-panel .resize-handle:focus-visible::before,
+  body.resizing-panel #summary-panel .resize-handle::before { background: #4a90d9; }
+  #summary-panel .scroller { flex: 1; min-height: 0; overflow: auto; padding: 0 16px 12px; }
+  body.resizing-panel, body.resizing-panel * { cursor: ns-resize !important; user-select: none; }
+  #summary-panel .close {
+    position: sticky; top: 0; float: right; margin: 0 -6px 0 8px; border: 0; background: none; font-size: 20px; cursor: pointer; color: #666;
+  }
+  #summary-panel header { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; flex-wrap: wrap; }
   #summary-panel header code { font-weight: 600; font-size: 13px; word-break: break-all; }
   #summary-panel .badge {
     padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #fff; white-space: nowrap;
@@ -109,6 +139,11 @@ const STYLE = `
   #summary-panel .section-file > summary::-webkit-details-marker { display: none; }
   #summary-panel .section-file > summary::before { content: "▸"; color: #666; }
   #summary-panel .section-file[open] > summary::before { content: "▾"; }
+  /* While any file is expanded, the collapsed ones are greyed out so the expanded ones stand out. */
+  #summary-panel .section-file { transition: opacity 0.15s, filter 0.15s; }
+  #summary-panel .content.has-open .section-file:not([open]) { opacity: 0.45; filter: grayscale(1); }
+  #summary-panel .content.has-open .section-file:not([open]):hover { opacity: 1; filter: none; }
+  #summary-panel .section-file[open] { border-color: #999; box-shadow: 0 1px 6px rgb(0 0 0 / 0.1); }
   #summary-panel .section-file code { font-weight: 600; word-break: break-all; }
   #summary-panel .finding-summary { color: #555; }
   #summary-panel .finding-body { margin-top: 8px; display: grid; gap: 8px; }
@@ -147,7 +182,16 @@ function panelScript(): void {
   };
   const panel = document.getElementById("summary-panel")!;
   const content = panel.querySelector<HTMLElement>(".content")!;
+  const scroller = panel.querySelector<HTMLElement>(".scroller")!;
   const bar = document.getElementById("sections-bar");
+  // Shows or hides the panel, making room for it at the bottom of the page.
+  // The diagram's zoom and position are left as they are: the panel covers
+  // the bottom of the window, and the extra room lets the page scroll past it.
+  function setOpen(open: boolean): void {
+    if (panel.hidden === !open) return;
+    panel.hidden = !open;
+    document.body.classList.toggle("panel-open", open);
+  }
   const summaries = readEmbedded<Record<string, Summary>>("depgraphsummaries:", {});
   const sections = readEmbedded<Section[]>("depgraphsections:", []);
 
@@ -332,8 +376,8 @@ function panelScript(): void {
       const title = summary.status === "affected" ? "Imports leading to changed files" : "Imports leading to other changed files";
       content.append(el("h4", "causes-title", title), causeTree(summary.causes));
     }
-    panel.hidden = false;
-    panel.scrollTop = 0;
+    setOpen(true);
+    scroller.scrollTop = 0;
     // Scroll long before/after blocks to where they differ; the after block
     // follows via syncScroll.
     content.querySelectorAll<HTMLElement>("pre.before mark").forEach((mark) => {
@@ -427,7 +471,8 @@ function panelScript(): void {
       marked.push(element);
     }
     const box = node.getBoundingClientRect();
-    if (box.bottom < 0 || box.top > window.innerHeight || box.right < 0 || box.left > window.innerWidth) {
+    const visibleBottom = window.innerHeight - (panel.hidden ? 0 : panel.offsetHeight);
+    if (box.bottom < 0 || box.top > visibleBottom || box.right < 0 || box.left > window.innerWidth) {
       node.scrollIntoView({ block: "center", inline: "center", behavior: "smooth" });
     }
   }
@@ -436,6 +481,7 @@ function panelScript(): void {
   function renderSection(section: Section): void {
     highlightNode();
     content.replaceChildren();
+    content.classList.remove("has-open");
     const header = el("header");
     header.append(el("code", "", section.label));
     content.append(header);
@@ -450,14 +496,15 @@ function panelScript(): void {
       const body = el("div", "finding-body");
       body.append(...finding.details.map(renderBlock));
       item.append(summary, body);
+      item.addEventListener("toggle", () => content.classList.toggle("has-open", !!content.querySelector(".section-file[open]")));
       item.addEventListener("mouseenter", () => highlightNode(file));
       item.addEventListener("mouseleave", () => highlightNode());
       summary.addEventListener("focus", () => highlightNode(file));
       summary.addEventListener("blur", () => highlightNode());
       content.append(item);
     }
-    panel.hidden = false;
-    panel.scrollTop = 0;
+    setOpen(true);
+    scroller.scrollTop = 0;
   }
 
   if (bar) {
@@ -478,9 +525,45 @@ function panelScript(): void {
 
   function hide(): void {
     highlightNode();
-    panel.hidden = true;
+    setOpen(false);
   }
   panel.querySelector(".close")!.addEventListener("click", hide);
+
+  // Resizes the panel by dragging its top edge (or with the arrow keys), like
+  // browser dev tools. The size is kept in a variable the panel's height and
+  // the page's bottom padding both use; the diagram itself doesn't move.
+  const handle = panel.querySelector<HTMLElement>(".resize-handle")!;
+  const MIN_HEIGHT = 80;
+  function resizeTo(height: number): void {
+    const size = Math.round(Math.min(Math.max(height, MIN_HEIGHT), window.innerHeight * 0.8));
+    document.body.style.setProperty("--panel-size", `${size}px`);
+  }
+  handle.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const startY = event.clientY;
+    const startHeight = panel.getBoundingClientRect().height;
+    const move = (e: PointerEvent) => resizeTo(startHeight + startY - e.clientY);
+    const stop = () => {
+      document.body.classList.remove("resizing-panel");
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", stop);
+      window.removeEventListener("pointercancel", stop);
+    };
+    document.body.classList.add("resizing-panel");
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", stop);
+    window.addEventListener("pointercancel", stop);
+  });
+  handle.addEventListener("dblclick", () => {
+    document.body.style.removeProperty("--panel-size");
+  });
+  handle.addEventListener("keydown", (event) => {
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+    event.preventDefault();
+    resizeTo(panel.getBoundingClientRect().height + (event.key === "ArrowUp" ? 24 : -24));
+  });
   // dependency-cruiser clears its highlight on every mouseover that isn't on
   // a module or edge, which would undo the one made by hovering a file here.
   panel.addEventListener("mouseover", (event) => event.stopPropagation());
@@ -498,6 +581,5 @@ function panelScript(): void {
     const title = target.closest(".node")?.querySelector("title");
     const summary = title && summaries[title.textContent ?? ""];
     if (summary) render(summary);
-    else hide();
   });
 }

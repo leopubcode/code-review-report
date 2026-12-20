@@ -61,8 +61,13 @@ function page() {
 
 describe("summary panel", () => {
   it("is hidden until a module is clicked", () => {
-    const { panel } = page();
+    const { document, panel, clickNode } = page();
+    const display = () => document.defaultView!.getComputedStyle(panel).display;
     expect(panel.hidden).toBe(true);
+    // Its own display must not override the hidden attribute.
+    expect(display()).toBe("none");
+    clickNode("src/cart.ts");
+    expect(display()).not.toBe("none");
   });
 
   it("shows cards for changed entities, with before/after for signature changes", () => {
@@ -99,7 +104,44 @@ describe("summary panel", () => {
     expect(text(".cause .tag")).toEqual(["types only", "new import"]);
   });
 
-  it("closes with Escape, the close button, or a click outside", () => {
+  it("resizes by dragging the handle, within limits, and resets on double click", () => {
+    const { document, panel, clickNode, MouseEvent } = page();
+    clickNode("src/util.ts");
+    const handle = panel.querySelector(".resize-handle")!;
+    const fire = (target: EventTarget, type: string, clientY = 0) => target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientY }));
+    const size = () => document.body.style.getPropertyValue("--panel-size");
+    // jsdom has no layout, so the panel starts at height 0.
+    fire(handle, "pointerdown", 500);
+    fire(document.defaultView!, "pointermove", 400);
+    expect(size()).toBe("100px");
+    fire(document.defaultView!, "pointermove", 600);
+    expect(size()).toBe("80px");
+    fire(document.defaultView!, "pointermove", -5000);
+    expect(parseInt(size())).toBe(Math.round(document.defaultView!.innerHeight * 0.8));
+    fire(document.defaultView!, "pointerup");
+    expect(document.body.classList.contains("resizing-panel")).toBe(false);
+    fire(document.defaultView!, "pointermove", 300);
+    expect(parseInt(size())).toBe(Math.round(document.defaultView!.innerHeight * 0.8));
+    fire(handle, "dblclick");
+    expect(size()).toBe("");
+  });
+
+  it("leaves the view alone when opening, resizing or closing", () => {
+    const { document, panel, clickNode, MouseEvent, KeyboardEvent } = page();
+    const view = document.defaultView!;
+    let events = 0;
+    view.addEventListener("resize", () => events++);
+    view.addEventListener("scroll", () => events++);
+    clickNode("src/util.ts");
+    const handle = panel.querySelector(".resize-handle")!;
+    handle.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, clientY: 500 }));
+    view.dispatchEvent(new MouseEvent("pointermove", { clientY: 300 }));
+    view.dispatchEvent(new MouseEvent("pointerup"));
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(events).toBe(0);
+  });
+
+  it("closes with Escape or the close button, not a click outside", () => {
     const { document, panel, clickNode, KeyboardEvent, MouseEvent } = page();
     clickNode("src/util.ts");
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
@@ -109,6 +151,9 @@ describe("summary panel", () => {
     expect(panel.hidden).toBe(true);
     clickNode("src/util.ts");
     document.body.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    expect(panel.hidden).toBe(true);
+    expect(panel.hidden).toBe(false);
+    expect(document.body.classList.contains("panel-open")).toBe(true);
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(document.body.classList.contains("panel-open")).toBe(false);
   });
 });

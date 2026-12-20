@@ -77,8 +77,8 @@ const MARKUP = `
 </nav>`;
 
 const STYLE = `
-  body { margin-left: 232px; transition: margin-left 0.15s; }
-  body.sidebar-collapsed { margin-left: 40px; }
+  body { --sidebar-edge: 216px; margin-left: calc(var(--sidebar-edge) + 16px); transition: margin-left 0.15s; }
+  body.sidebar-collapsed { --sidebar-edge: 40px; }
   #sidebar {
     position: fixed; top: 0; left: 0; bottom: 0; z-index: 5; width: 216px; box-sizing: border-box;
     padding: 12px 16px; overflow: auto; border-right: 1px solid #ddd; background: #fafafa; color: #222;

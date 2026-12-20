@@ -82,6 +82,15 @@ describe("plugins", () => {
     expect([...panel.querySelectorAll(".section-file > summary code")].map((e) => e.textContent)).toEqual(["migrations/002.sql"]);
     expect(panel.querySelector(".section-file .badge.danger")!.textContent).toBe("destructive");
     expect(panel.querySelectorAll(".section-file table.block tr").length).toBe(4);
+    const content = panel.querySelector(".content")!;
+    const file = panel.querySelector<HTMLDetailsElement>(".section-file")!;
+    expect(content.classList.contains("has-open")).toBe(false);
+    file.open = true;
+    file.dispatchEvent(new dom.window.Event("toggle"));
+    expect(content.classList.contains("has-open")).toBe(true);
+    file.open = false;
+    file.dispatchEvent(new dom.window.Event("toggle"));
+    expect(content.classList.contains("has-open")).toBe(false);
     const node = document.querySelector(".node")!;
     const row = panel.querySelector(".section-file")!;
     row.dispatchEvent(new dom.window.MouseEvent("mouseenter"));
