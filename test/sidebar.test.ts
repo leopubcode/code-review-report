@@ -74,7 +74,7 @@ describe("addSidebar", () => {
 
 describe("toDot", () => {
   it("no longer draws the legend inside the graph", () => {
-    const dot = toDot({ status: new Map([["a.ts", "added"]]), edges: [], summaries: new Map() } as never);
+    const dot = toDot({ status: new Map([["a.ts", "added"]]), edges: [], summaries: new Map(), sections: [] } as never);
     expect(dot).not.toContain("legend");
   });
 });
