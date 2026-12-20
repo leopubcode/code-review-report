@@ -1,6 +1,6 @@
 # Writing plugins
 
-A plugin adds a section to the HTML report: a button at the top left with a count, a list of the changed files the plugin found something in, and details for each file when it's opened. This page is for whoever writes one, human or agent.
+A plugin adds a section to the HTML report: a row in the sidebar with a count, a list of the changed files the plugin found something in, and details for each file when it's opened. This page is for whoever writes one, human or agent.
 
 ## Built-in plugins
 
@@ -189,7 +189,7 @@ A plugin is a plain object (the types are in [`src/types.ts`](../src/types.ts)):
 ```ts
 interface Plugin {
   id: string;            // unique, e.g. "sql-schema"
-  label: string;         // the button and panel title, e.g. "DB schema changes"
+  label: string;         // the sidebar entry and panel title, e.g. "DB schema changes"
   include?: string[];    // globs relative to the project; default: every changed file
   analyze(file: FileChange, context: PluginContext): Finding | undefined;
 }

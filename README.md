@@ -49,6 +49,9 @@ Options:
   -p, --tsconfig <file>   tsconfig to use (default: tsconfig.json, if it exists)
   -c, --config <file>     dependency-cruiser config (default: the project's
                           .dependency-cruiser.{js,cjs,mjs,json}, else a built-in one)
+      --plugin <module>   load a plugin (a path or package whose default export is a
+                          plugin or an array of them); can be repeated
+  -h, --help              show this help
 ```
 
 Source directories default to `src`. They're relative to the current directory, which can be a package inside a monorepo.
@@ -73,7 +76,7 @@ const report = buildReport({ base: "main", plugins: [sqlSchemaChanges] });
 
 ## Plugins
 
-Plugins add sections to the HTML page for the changes you care about, such as database schema changes, `console.log` lines or React forms: a button at the top left lists the files with findings and opens the details for each. Some are built in, and you can write your own:
+Plugins add sections to the HTML page for the changes you care about, such as database schema changes, `console.log` lines or React forms. Each plugin is listed in the sidebar with the number of files it found something in; clicking it lists those files and opens the details for each. Some are built in, and you can write your own:
 
 ```sh
 npx code-review-report --plugin ./review-plugins.mjs -o review.html
@@ -84,9 +87,10 @@ See [docs/writing-plugins.md](docs/writing-plugins.md) for the built-in plugins,
 ## How it works
 
 1. **Changed files.** `git diff` against the merge base of the base and `HEAD`, plus untracked files, gives the changed files in the source directories.
-2. **Dependency graphs.** [dependency-cruiser](https://github.com/sverweij/dependency-cruiser) builds the dependency graph of the working tree. It does the same for the merge base, after `git archive` extracts the sources, the tsconfig and the files it `extends` into a temporary directory, with `node_modules` linked in. Your checkout and `.git` aren't touched.
+2. **Dependency graphs.** [dependency-cruiser](https://github.com/sverweij/dependency-cruiser) builds the dependency graph of the working tree. It does the same for the merge base, after `git archive` extracts the sources, the tsconfig and the files it `extends`, and `package.json` into a temporary directory, with `node_modules` linked in. Your checkout and `.git` aren't touched.
 3. **Change summaries.** The TypeScript compiler lists the top-level declarations of each changed script file in both versions, with their inferred types. Comparing the two gives the summaries. Changes to comments and formatting are ignored.
-4. **Output.** The graph is written as Graphviz dot, with the summaries embedded in a graph comment. `dot` renders it to SVG. For HTML, dependency-cruiser's page wraps the SVG (hovering a module highlights its edges) and the summary panel is added.
+4. **Plugins.** Each plugin analyzes the changed files in the whole repository that match its `include` patterns, with their diffs. A plugin that throws gets the error in its section instead of failing the report.
+5. **Output.** The graph is written as Graphviz dot, with the summaries and plugin sections embedded in graph comments. `dot` renders it to SVG. For HTML, dependency-cruiser's page wraps the SVG (hovering a module highlights its edges), and the sidebar (plugins, legend, zoom and shortcuts), the summary panel and dragging of directory clusters are added.
 
 Telling type-only imports apart needs dependency-cruiser's `tsPreCompilationDeps` option. The built-in config sets it. If you use your own config, set it there.
 
