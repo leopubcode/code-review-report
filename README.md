@@ -63,6 +63,16 @@ npx code-review-report --plugin ./review-plugins.mjs -o review.html
 
 See [docs/writing-plugins.md](docs/writing-plugins.md) for the built-in plugins, how to write one and how to use plugins from code.
 
+## Example
+
+[`examples/bookshop`](examples/bookshop) is a small app with a branch, `example-bookshop`, that changes it in ways every built-in plugin reports. To see the report for it:
+
+```sh
+npm install && npm run build
+git switch example-bookshop
+cd examples/bookshop && npm run review   # writes review.html
+```
+
 ## How it works
 
 1. **Changed files.** `git diff` against the merge base of the base and `HEAD`, plus untracked files, gives the changed files in the source directories.
