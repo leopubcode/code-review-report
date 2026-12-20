@@ -121,7 +121,10 @@ const STYLE = `
   #summary-panel table.block td { font-family: ui-monospace, Menlo, monospace; word-break: break-word; }
   #summary-panel ul.block { margin: 0; padding-left: 18px; }
   #summary-panel .block-text { margin: 0; }
-  .node { cursor: pointer; }`;
+  .node { cursor: pointer; }
+  .node.file-hover path, .node.file-hover polygon, .node.file-hover ellipse {
+    stroke: fuchsia; stroke-width: 4; filter: drop-shadow(0 0 5px fuchsia);
+  }`;
 
 // Adds the panel to an HTML page containing the report's SVG.
 export function addSummaryPanel(html: string): string {
@@ -387,8 +390,51 @@ function panelScript(): void {
     }
   }
 
+  // Highlights a file's module in the diagram while its row is hovered or
+  // focused, as if the module itself were hovered: dependency-cruiser marks
+  // the module and the edges touching it with its "current" class, and the
+  // module also gets a stronger outline of its own (which also shows while
+  // another module is pinned). Scrolls to it if it's off screen. Files that
+  // aren't modules in the graph (a migration, package.json) have nothing to
+  // highlight.
+  let graphIndex: { nodes: Map<string, Element>; edges: Map<string, Element[]> } | undefined;
+  let hoveredNode: Element | undefined;
+  let marked: Element[] = [];
+  function highlightNode(file?: string): void {
+    hoveredNode?.classList.remove("file-hover");
+    hoveredNode = undefined;
+    // Only what this added, so a pinned highlight is left alone.
+    marked.forEach((element) => element.classList.remove("current"));
+    marked = [];
+    if (!file) return;
+    if (!graphIndex) {
+      const nodes = new Map([...document.querySelectorAll(".node")].map((node) => [node.querySelector("title")?.textContent?.trim() ?? "", node]));
+      const edges = new Map<string, Element[]>();
+      for (const edge of document.querySelectorAll(".edge")) {
+        for (const module of (edge.querySelector("title")?.textContent ?? "").split(/\s*->\s*/)) {
+          edges.set(module, [...(edges.get(module) ?? []), edge]);
+        }
+      }
+      graphIndex = { nodes, edges };
+    }
+    const node = graphIndex.nodes.get(file);
+    if (!node) return;
+    hoveredNode = node;
+    node.classList.add("file-hover");
+    for (const element of [node, ...(graphIndex.edges.get(file) ?? [])]) {
+      if (element.classList.contains("current")) continue;
+      element.classList.add("current");
+      marked.push(element);
+    }
+    const box = node.getBoundingClientRect();
+    if (box.bottom < 0 || box.top > window.innerHeight || box.right < 0 || box.left > window.innerWidth) {
+      node.scrollIntoView({ block: "center", inline: "center", behavior: "smooth" });
+    }
+  }
+
   // A section's files, each opening to the details its plugin reported.
   function renderSection(section: Section): void {
+    highlightNode();
     content.replaceChildren();
     const header = el("header");
     header.append(el("code", "", section.label));
@@ -404,6 +450,10 @@ function panelScript(): void {
       const body = el("div", "finding-body");
       body.append(...finding.details.map(renderBlock));
       item.append(summary, body);
+      item.addEventListener("mouseenter", () => highlightNode(file));
+      item.addEventListener("mouseleave", () => highlightNode());
+      summary.addEventListener("focus", () => highlightNode(file));
+      summary.addEventListener("blur", () => highlightNode());
       content.append(item);
     }
     panel.hidden = false;
@@ -427,9 +477,13 @@ function panelScript(): void {
   }
 
   function hide(): void {
+    highlightNode();
     panel.hidden = true;
   }
   panel.querySelector(".close")!.addEventListener("click", hide);
+  // dependency-cruiser clears its highlight on every mouseover that isn't on
+  // a module or edge, which would undo the one made by hovering a file here.
+  panel.addEventListener("mouseover", (event) => event.stopPropagation());
   panel.addEventListener("click", (event) => {
     const link = (event.target as Element).closest<HTMLElement>(".module[data-module]");
     const summary = link && summaries[link.dataset.module!];

@@ -67,7 +67,7 @@ describe("plugins", () => {
     const report = buildReport({ cwd: dir, plugins: [sqlSchemaChanges, consoleLog] });
     const html = addSummaryPanel(addSidebar("<!doctype html><html><body><svg></svg></body></html>"));
     const comment = `depgraphsummaries:${Buffer.from("{}").toString("base64")} depgraphsections:${Buffer.from(JSON.stringify(report.sections)).toString("base64")}`;
-    const dom = new JSDOM(html.replace("<svg>", `<svg><!-- ${comment} -->`), {
+    const dom = new JSDOM(html.replace("<svg>", `<svg><!-- ${comment} --><g class="node"><title>migrations/002.sql</title></g><g class="edge"><title>migrations/002.sql&#45;&gt;src/x.ts</title></g><g class="edge"><title>src/y.ts&#45;&gt;src/x.ts</title></g>`), {
       runScripts: "dangerously",
       beforeParse(window) {
         (window as unknown as { TextDecoder: typeof TextDecoder }).TextDecoder = TextDecoder;
@@ -82,6 +82,14 @@ describe("plugins", () => {
     expect([...panel.querySelectorAll(".section-file > summary code")].map((e) => e.textContent)).toEqual(["migrations/002.sql"]);
     expect(panel.querySelector(".section-file .badge.danger")!.textContent).toBe("destructive");
     expect(panel.querySelectorAll(".section-file table.block tr").length).toBe(4);
+    const node = document.querySelector(".node")!;
+    const row = panel.querySelector(".section-file")!;
+    row.dispatchEvent(new dom.window.MouseEvent("mouseenter"));
+    const [touching, unrelated] = [...document.querySelectorAll(".edge")];
+    expect([node, touching, unrelated].map((e) => e.classList.contains("current"))).toEqual([true, true, false]);
+    expect(node.classList.contains("file-hover")).toBe(true);
+    row.dispatchEvent(new dom.window.MouseEvent("mouseleave"));
+    expect([node, touching].map((e) => e.classList.contains("current") || e.classList.contains("file-hover"))).toEqual([false, false]);
   });
 
   it("keeps the dot comment unchanged without plugins", () => {
