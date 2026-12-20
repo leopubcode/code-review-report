@@ -1,9 +1,8 @@
 import { useState } from "react";
 import { BookDetails, BookList } from "./BookList";
 import { CheckoutForm } from "./CheckoutForm";
-import { OrderHistory } from "./OrderHistory";
 
-export function App() {
+export function App({ userId }: { userId: string }) {
   const [selected, setSelected] = useState<number>();
   return (
     <main>
@@ -12,10 +11,9 @@ export function App() {
       {selected !== undefined && (
         <>
           <BookDetails id={selected} />
-          <CheckoutForm bookId={selected} />
+          <CheckoutForm bookId={selected} userId={userId} />
         </>
       )}
-      <OrderHistory />
     </main>
   );
 }

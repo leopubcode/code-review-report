@@ -4,13 +4,14 @@ import type { NewOrder, OrderModel } from "../models/Order";
 export class OrderRepository {
   async create(order: NewOrder): Promise<OrderModel> {
     const [created] = await query<OrderModel>(
-      "INSERT INTO orders (book_id, quantity, total_cents) VALUES ($1, $2, $3) RETURNING *",
-      [order.bookId, order.quantity, order.totalCents],
+      "INSERT INTO orders (book_id, quantity, total_cents, discount_code) VALUES ($1, $2, $3, $4) RETURNING *",
+      [order.bookId, order.quantity, order.totalCents, order.discountCode],
     );
     return created;
   }
 
-  async list(): Promise<OrderModel[]> {
-    return query<OrderModel>("SELECT * FROM orders ORDER BY created_at DESC");
+  async cancel(id: number): Promise<OrderModel | undefined> {
+    const [cancelled] = await query<OrderModel>("UPDATE orders SET cancelled_at = now() WHERE id = $1 RETURNING *", [id]);
+    return cancelled;
   }
 }

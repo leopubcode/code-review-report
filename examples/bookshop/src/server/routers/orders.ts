@@ -6,7 +6,7 @@ const orders = new OrderService();
 
 export const ordersRouter = router({
   create: publicProcedure
-    .input(z.object({ bookId: z.number(), quantity: z.number().int().positive() }))
-    .mutation(({ input }) => orders.placeOrder(input.bookId, input.quantity)),
-  history: publicProcedure.query(() => orders.history()),
+    .input(z.object({ bookId: z.number(), quantity: z.number().int().positive(), discountCode: z.string().optional() }))
+    .mutation(({ input }) => orders.placeOrder(input.bookId, input.quantity, input.discountCode)),
+  cancel: publicProcedure.input(z.object({ id: z.number() })).mutation(({ input }) => orders.cancelOrder(input.id)),
 });
