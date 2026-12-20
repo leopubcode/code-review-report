@@ -22,6 +22,16 @@ Click a module in the HTML page to see what changed in it:
 - [Graphviz](https://graphviz.org/download/) `dot` on PATH, to render SVG or HTML (on macOS: `brew install graphviz`)
 - A git repository
 
+## Example
+
+[`examples/bookshop`](examples/bookshop) is a small app with a branch, `example-bookshop`, that changes it in ways every built-in plugin reports. To see the report for it:
+
+```sh
+npm install && npm run build
+git switch example-bookshop
+cd examples/bookshop && npm run review   # writes review.html
+```
+
 ## Usage
 
 ```sh
@@ -62,16 +72,6 @@ npx code-review-report --plugin ./review-plugins.mjs -o review.html
 ```
 
 See [docs/writing-plugins.md](docs/writing-plugins.md) for the built-in plugins, how to write one and how to use plugins from code.
-
-## Example
-
-[`examples/bookshop`](examples/bookshop) is a small app with a branch, `example-bookshop`, that changes it in ways every built-in plugin reports. To see the report for it:
-
-```sh
-npm install && npm run build
-git switch example-bookshop
-cd examples/bookshop && npm run review   # writes review.html
-```
 
 ## How it works
 
