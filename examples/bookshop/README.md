@@ -13,7 +13,7 @@ A small bookshop (tRPC server, React front end, repositories and services, SQL m
 | `trpcClient` | Front-end files that start or stop calling operations, including one the server doesn't define (`orders.validateDiscount`) |
 | `envVariables` | `DISCOUNT_SECRET` and `VITE_REVIEWS_ENABLED` are added, `LEGACY_CART_URL` is removed |
 | `analyticsEvents` | A new `Review Submitted` event, a modified `Checkout Submitted` and a new `identify` call |
-| `reactComponents`, `reactForms` | `ReviewForm` (a form through `ui/Form.tsx`) and `ReviewList` are added, `CheckoutForm` and `BookDetails` are modified, `OrderHistory` is removed |
+| `reactComponents`, `reactForms` | `ReviewForm` (a form through `ui/Form.tsx`) and `ReviewList` are added, `App`, `BookDetails` and `CheckoutForm` are modified, `OrderHistory` is removed |
 | `logCalls` | A leftover `console.log` and new `logger` calls |
 | `todos` | A `TODO` and a `FIXME` |
 | `lineMatcher` | An `as any` and a `@ts-expect-error` |
