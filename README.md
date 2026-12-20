@@ -30,6 +30,7 @@ Click a module in the HTML page to see what changed in it:
 npm install && npm run build
 git switch example-bookshop
 cd examples/bookshop && npm run review   # writes review.html
+open review.html
 ```
 
 ## Usage
